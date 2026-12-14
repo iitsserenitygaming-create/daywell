@@ -6,7 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const APP_VERSION = 'v7 · Dec 14'; // keep in step with VERSION in sw.js
+  const APP_VERSION = 'v8 · Dec 14'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------
@@ -124,7 +124,7 @@
 
   // ---------- page index (for calendar dots + recent list) ----------
   function previewOf(rec) {
-    const firstLine = (rec.text || '').split('\n').find(l => l.trim());
+    const firstLine = (rec.text || '').split(/[\n\f]/).find(l => l.trim());
     if (firstLine) return firstLine.trim().slice(0, 80);
     if (rec.tasks && rec.tasks.length) return `${rec.tasks.length} task${rec.tasks.length === 1 ? '' : 's'}`;
     if (rec.checkedTopics && rec.checkedTopics.length) return 'Topics checked';
@@ -214,6 +214,7 @@
     renderHeader();
     if (prev !== tab && DAY_TABS.includes(prev)) flushAll();
     if (tab === 'ink') pad.resize(true);
+    if (tab === 'write') writer.layout();
     if (tab === 'calendar') DW.calendar.render();
     if (tab === 'journals') DW.journals.show();
     if (tab === 'goals') DW.goals.show();
@@ -261,10 +262,7 @@
   }
 
   function renderWrite() {
-    const ta = $('#journalText');
-    ta.value = state.day.text;
-    ta.scrollTop = 0;
-    ta.disabled = state.loadFailed;
+    writer.load(state.day.text, state.loadFailed);
   }
 
 
@@ -718,6 +716,18 @@
   }
 
   // ---------- ink setup ----------
+  // Write tab: typed / Scribble text on notebook pages that flow onto the next page.
+  const writer = new WritePages({
+    scroller: $('#writeScroller'),
+    stack: $('#writeStack'),
+    addBtn: $('#addWritePageBtn'),
+    onInput: () => {
+      if (state.loadFailed) return;
+      state.day.text = writer.text;
+      markDayDirty();
+    },
+  });
+
   const pad = new InkPad({
     scroller: $('#inkScroller'),
     stage: $('#inkStage'),
@@ -782,7 +792,8 @@
 
     const paperSel = $('#paperSelect');
     paperSel.value = paper;
-    const applyPaper = () => { $('#inkStage').className = 'paper-' + paperSel.value; };
+    // The paper choice (lined / dotted / blank) applies to both Ink and Write pages.
+    const applyPaper = () => { $('#inkStage').className = $('#writeStack').className = 'paper-' + paperSel.value; };
     applyPaper();
     paperSel.addEventListener('change', () => { applyPaper(); savePrefs(); });
 
@@ -807,11 +818,6 @@
 
     document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 
-    $('#journalText').addEventListener('input', (e) => {
-      if (state.loadFailed) return;
-      state.day.text = e.target.value;
-      markDayDirty();
-    });
 
     if (localStorage.getItem('daywell.hintDismissed')) $('#scribbleHint').hidden = true;
     $('#dismissHint').addEventListener('click', () => {

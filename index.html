@@ -94,8 +94,11 @@
           <span>✍︎ Write with Apple Pencil right on the page and your iPad turns it into text. (If it doesn't, turn on Settings › Apple Pencil › Scribble.)</span>
           <button class="text-btn" id="dismissHint">Got it</button>
         </div>
-        <textarea id="journalText" class="paper-text" spellcheck="true"
-          placeholder="Write here with your Apple Pencil…"></textarea>
+        <div id="writeScroller">
+          <div id="writeStack" class="paper-lined">
+            <button type="button" class="add-page" id="addWritePageBtn">+ New page</button>
+          </div>
+        </div>
         <div class="mind-strip">
           <div class="mind-head">
             <span>What was on my mind? <span class="muted">Check what you wrote about.</span></span>
@@ -397,6 +400,7 @@
   <script src="db.js"></script>
   <script src="lock.js"></script>
   <script src="ink.js"></script>
+  <script src="write.js"></script>
   <script src="calendar.js"></script>
   <!-- Goals: board editor -->
   <dialog id="boardDialog">

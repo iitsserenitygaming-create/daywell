@@ -609,3 +609,26 @@ body.no-day-nav .day-nav { display: none !important; }
 .win-body h3 { margin: 2px 0 4px; font-size: 18px; }
 .suggest-row.left { justify-content: flex-start; margin-top: 4px; }
 @media (max-width: 860px) { .tabs .tab-icon { display: none; } .tabs button { padding: 8px 6px; } }
+
+/* Write: the same stack of notebook pages as Ink */
+#writeScroller { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 12px; -webkit-overflow-scrolling: touch; }
+#writeStack { position: relative; padding-bottom: 80px; }
+#writeStack.paper-lined, #writeStack.paper-dotted, #writeStack.paper-blank { background-image: none; }
+.wsheet {
+  position: relative; height: 1000px; margin-bottom: 24px; background-color: var(--paper);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 2px 8px rgba(60, 40, 20, 0.08);
+}
+.page-text {
+  position: absolute; top: 22px; left: 22px; right: 22px; height: 960px; width: calc(100% - 44px);
+  margin: 0; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; box-sizing: border-box;
+  font-family: var(--hand); font-size: 22px; line-height: 40px; color: var(--text);
+  background: transparent; white-space: pre-wrap; overflow-wrap: break-word;
+}
+.paper-lined .wsheet {
+  background-image: linear-gradient(to bottom, transparent 39px, var(--rule) 39px, var(--rule) 40px);
+  background-size: 100% 40px; background-position: 0 22px; background-repeat: repeat-y;
+}
+.paper-dotted .wsheet { background-image: radial-gradient(circle, var(--rule) 1.4px, transparent 1.6px); background-size: 28px 28px; }
+.wsheet .page-num { position: absolute; right: 16px; bottom: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.page-text.measure { position: absolute; visibility: hidden; pointer-events: none; top: 0; left: 0; height: 960px; z-index: -1; }
+#addWritePageBtn { position: relative; display: block; margin: 0 auto; left: auto; transform: none; }

@@ -198,7 +198,7 @@ DW.calendar = (() => {
     if (token !== panelToken) return;
 
     const topicNames = day ? day.checkedTopics.map(cal.hooks.topicName).filter(Boolean) : [];
-    const text = day && day.text.trim() ? day.text.trim() : '';
+    const text = day && day.text.trim() ? day.text.trim().replace(/\f/g, '\n\n') : '';
     const hasInk = cal.hooks.hasInk(id);
     const tasks = day ? day.tasks : [];
 

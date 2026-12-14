@@ -172,7 +172,8 @@ DW.journals = (() => {
           onclick: () => j.hooks.openDay(d.id, d.text.trim() || !strokes ? 'write' : 'ink') }),
       ]),
       topics.length ? el('div', { class: 'chips small-chips' }, topics.map(n => el('span', { class: 'chip static', text: n }))) : null,
-      d.text.trim() ? el('div', { class: 'entry-text' }, highlight(d.text.trim(), q)) : null,
+      // "\f" marks a page you started yourself on the Write tab; show it as a blank line.
+      d.text.trim() ? el('div', { class: 'entry-text' }, highlight(d.text.trim().replace(/\f/g, '\n\n'), q)) : null,
     ]);
     if (strokes) card.append(inkPreview(strokes, d.id));
     return card;
