@@ -1,21 +1,26 @@
-/* Daywell ink: Apple Pencil handwriting on a canvas.
- * - Pencil pressure changes line width.
- * - By default only the Pencil draws; a finger scrolls the page (palm-friendly).
+/* Daywell ink: Apple Pencil handwriting on a stack of notebook pages.
+ * - Pages sit one under another and scroll vertically. Write near the bottom of the
+ *   last page and a new page appears below it (or tap "+ New page").
+ * - Pencil pressure changes line width. By default only the Pencil draws; a finger scrolls.
  * - Strokes are stored as plain data: { tool, color, size, pts: [[x, y, pressure], ...] }
- *   with x/y in page pixels, so a page can always be redrawn exactly.
+ *   with x/y in page-stack pixels, so the pages can always be redrawn exactly.
+ * - Only the part of the stack you're looking at is drawn, so a day can have any number of pages.
  */
 class InkPad {
-  constructor({ scroller, stage, canvas, live, onChange, onHistory }) {
-    this.scroller = scroller;
-    this.stage = stage;
-    this.canvas = canvas;
-    this.live = live;
+  static PAGE_H = 1000; // height of one page, in CSS pixels
+  static GAP = 24;      // space between pages
+  static NEW_PAGE_ZONE = 140; // writing this close to the bottom of the last page adds a page
+
+  constructor({ scroller, stage, layer, sheets, addPageBtn, canvas, live, onChange, onHistory, onPage }) {
+    Object.assign(this, { scroller, stage, layer, sheets, addPageBtn, canvas, live });
     this.onChange = onChange || (() => {});
     this.onHistory = onHistory || (() => {});
+    this.onPage = onPage || (() => {});
     this.ctx = canvas.getContext('2d');
     this.lctx = live.getContext('2d');
 
     this.strokes = [];
+    this.pages = 1;
     this.undoStack = [];
     this.redoStack = [];
     this.tool = 'pen';
@@ -28,13 +33,14 @@ class InkPad {
     this.eraseBefore = null;
     this.erased = false;
     this.frame = 0;
+    this.bounds = new WeakMap(); // stroke -> {minY, maxY}
     this.w = 0;
-    this.h = 0;
+    this.viewH = 0;
     this.dpr = 1;
+    this.sheetCount = -1;
 
     this._bind();
-    window.matchMedia('(prefers-color-scheme: dark)')
-      .addEventListener('change', () => { this.redrawAll(); });
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.redrawAll());
   }
 
   // Colors are stored by name so ink adapts to light/dark mode.
@@ -51,20 +57,27 @@ class InkPad {
   }
   static color(name) { return InkPad.palette()[name] || InkPad.palette().ink; }
 
+  static pageTop(i) { return i * (InkPad.PAGE_H + InkPad.GAP); }
+  static pagesFor(strokes) {
+    let maxY = 0;
+    for (const s of strokes) for (const p of s.pts) if (p[1] > maxY) maxY = p[1];
+    return Math.max(1, Math.floor(maxY / (InkPad.PAGE_H + InkPad.GAP)) + 1);
+  }
+
   setAllowFinger(on) {
     this.allowFinger = !!on;
     this.live.style.touchAction = on ? 'none' : 'pan-y';
   }
 
-  load(strokes) {
+  load(strokes, pages) {
     this.strokes = Array.isArray(strokes) ? strokes.filter(s => s && Array.isArray(s.pts) && s.pts.length) : [];
+    this.pages = Math.max(Number(pages) || 1, InkPad.pagesFor(this.strokes));
     this.undoStack = [];
     this.redoStack = [];
     this.current = null;
     this.pointerId = null;
-    this.h = 0;
-    this.resize(true);
     this.scroller.scrollTop = 0;
+    this.resize(true);
     this.onHistory();
   }
 
@@ -96,49 +109,102 @@ class InkPad {
     this.onHistory();
   }
 
-  // ---------- sizing ----------
-  _maxY() {
-    let m = 0;
-    for (const s of this.strokes) for (const p of s.pts) if (p[1] > m) m = p[1];
-    return m;
+  // ---------- pages ----------
+  addPage(scrollToIt) {
+    this.pages += 1;
+    this.resize(false);
+    this.onChange();
+    if (scrollToIt) this.scroller.scrollTo({ top: InkPad.pageTop(this.pages - 1) - 8, behavior: 'smooth' });
   }
 
+  currentPage() {
+    const mid = this.scroller.scrollTop + this.viewH / 3;
+    return Math.min(this.pages, Math.max(1, Math.floor(mid / (InkPad.PAGE_H + InkPad.GAP)) + 1));
+  }
+
+  _renderSheets() {
+    if (this.sheetCount === this.pages) return;
+    this.sheetCount = this.pages;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < this.pages; i++) {
+      const sheet = document.createElement('div');
+      sheet.className = 'sheet';
+      sheet.style.top = InkPad.pageTop(i) + 'px';
+      sheet.style.height = InkPad.PAGE_H + 'px';
+      const num = document.createElement('span');
+      num.className = 'page-num';
+      num.textContent = 'Page ' + (i + 1);
+      sheet.append(num);
+      frag.append(sheet);
+    }
+    this.sheets.replaceChildren(frag);
+  }
+
+  // ---------- sizing ----------
   resize(force) {
     const w = this.scroller.clientWidth;
     const viewH = this.scroller.clientHeight;
     if (!w || !viewH) return; // hidden; will resize when shown
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    // Safari limits canvas area (~16.7M pixels).
-    const cap = Math.floor(16000000 / (w * dpr * dpr));
-    let h = Math.max(viewH * 2, this._maxY() + viewH);
-    if (!force) h = Math.max(h, this.h);
-    h = Math.min(Math.ceil(h / 40) * 40, cap);
-    if (!force && w === this.w && h === this.h && dpr === this.dpr) return;
-
-    this.w = w; this.h = h; this.dpr = dpr;
-    this.stage.style.width = w + 'px';
-    this.stage.style.height = h + 'px';
-    for (const c of [this.canvas, this.live]) {
-      c.style.width = w + 'px';
-      c.style.height = h + 'px';
-      c.width = Math.round(w * dpr);
-      c.height = Math.round(h * dpr);
+    const total = InkPad.pageTop(this.pages) + 70; // room for the "+ New page" button
+    this.stage.style.height = Math.max(total, viewH) + 'px';
+    this.addPageBtn.style.top = (InkPad.pageTop(this.pages) + 4) + 'px';
+    this._renderSheets();
+    if (force || w !== this.w || viewH !== this.viewH || dpr !== this.dpr) {
+      this.w = w; this.viewH = viewH; this.dpr = dpr;
+      this.layer.style.height = viewH + 'px';
+      this.layer.style.marginBottom = -viewH + 'px';
+      for (const c of [this.canvas, this.live]) {
+        c.style.width = w + 'px';
+        c.style.height = viewH + 'px';
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(viewH * dpr);
+      }
     }
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.redrawAll();
+    this.onPage(this.currentPage(), this.pages);
   }
 
-  _growIfNeeded() {
-    const viewH = this.scroller.clientHeight;
-    if (this._maxY() > this.h - viewH * 0.6) this.resize(false);
+  // Where the visible drawing layer sits inside the page stack.
+  _offset() {
+    return this.layer.getBoundingClientRect().top - this.stage.getBoundingClientRect().top;
+  }
+
+  _bbox(s) {
+    let b = this.bounds.get(s);
+    if (!b) {
+      let minY = Infinity, maxY = -Infinity;
+      for (const p of s.pts) { if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1]; }
+      const pad = s.size * 3 + 4;
+      b = { minY: minY - pad, maxY: maxY + pad };
+      this.bounds.set(s, b);
+    }
+    return b;
   }
 
   // ---------- drawing ----------
   redrawAll() {
     if (!this.w) return;
-    this.ctx.clearRect(0, 0, this.w, this.h);
-    for (const s of this.strokes) InkPad.drawStroke(this.ctx, s);
+    const off = this._offset();
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, -off * this.dpr);
+    const top = off, bottom = off + this.viewH;
+    for (const s of this.strokes) {
+      const b = this._bbox(s);
+      if (b.maxY >= top && b.minY <= bottom) InkPad.drawStroke(ctx, s);
+    }
+    this._drawLiveNow(off);
+  }
+
+  _drawLiveNow(off) {
+    const l = this.lctx;
+    l.setTransform(1, 0, 0, 1, 0, 0);
+    l.clearRect(0, 0, this.live.width, this.live.height);
+    if (!this.current) return;
+    l.setTransform(this.dpr, 0, 0, this.dpr, 0, -(off == null ? this._offset() : off) * this.dpr);
+    InkPad.drawStroke(l, this.current);
   }
 
   static width(s, p) {
@@ -202,12 +268,13 @@ class InkPad {
     ctx.restore();
   }
 
-  _scheduleLive() {
+  _scheduleRedraw(full) {
+    this.needFull = this.needFull || full;
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      this.lctx.clearRect(0, 0, this.w, this.h);
-      if (this.current) InkPad.drawStroke(this.lctx, this.current);
+      if (this.needFull) { this.needFull = false; this.redrawAll(); }
+      else this._drawLiveNow();
     });
   }
 
@@ -222,6 +289,8 @@ class InkPad {
   }
 
   _hits(s, x, y, r) {
+    const b = this._bbox(s);
+    if (y < b.minY - r || y > b.maxY + r) return false;
     const reach = r + (s.tool === 'highlighter' ? s.size * 2.5 : s.size);
     const pts = s.pts;
     if (pts.length === 1) return Math.hypot(pts[0][0] - x, pts[0][1] - y) <= reach;
@@ -232,18 +301,17 @@ class InkPad {
   }
 
   _eraseAt(p) {
-    const r = 10;
-    const keep = this.strokes.filter(s => !this._hits(s, p[0], p[1], r));
+    const keep = this.strokes.filter(s => !this._hits(s, p[0], p[1], 10));
     if (keep.length !== this.strokes.length) {
       this.strokes = keep;
       this.erased = true;
-      this.redrawAll();
+      this._scheduleRedraw(true);
     }
   }
 
   // ---------- input ----------
   _point(e) {
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.stage.getBoundingClientRect();
     const pressure = e.pointerType === 'pen' ? (e.pressure > 0 ? e.pressure : 0.5) : 0.5;
     return [
       Math.round((e.clientX - r.left) * 10) / 10,
@@ -270,6 +338,13 @@ class InkPad {
     el.addEventListener('touchstart', guard, { passive: false });
     el.addEventListener('touchmove', guard, { passive: false });
 
+    this.scroller.addEventListener('scroll', () => {
+      this._scheduleRedraw(true);
+      this.onPage(this.currentPage(), this.pages);
+    }, { passive: true });
+
+    this.addPageBtn.addEventListener('click', () => this.addPage(true));
+
     el.addEventListener('pointerdown', (e) => {
       if (this.pointerId !== null || !this._accepts(e)) return;
       e.preventDefault();
@@ -282,7 +357,7 @@ class InkPad {
         this._eraseAt(p);
       } else {
         this.current = { tool: this.tool, color: this.color, size: this.size, pts: [p] };
-        this._scheduleLive();
+        this._scheduleRedraw(false);
       }
     });
 
@@ -300,7 +375,7 @@ class InkPad {
           if (Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) >= 0.4) this.current.pts.push(p);
         }
       }
-      if (this.current) this._scheduleLive();
+      if (this.current) this._scheduleRedraw(false);
     });
 
     const end = (e) => {
@@ -314,18 +389,22 @@ class InkPad {
       }
       if (this.current) {
         // Keep the stroke even on pointercancel, so ink is never silently lost.
+        const stroke = this.current;
         const previous = this.strokes;
-        this.strokes = previous.concat([this.current]);
-        InkPad.drawStroke(this.ctx, this.current);
+        this.strokes = previous.concat([stroke]);
         this.current = null;
-        this.lctx.clearRect(0, 0, this.w, this.h);
         this._pushUndo(previous);
         changed = true;
+        // Reached the bottom of the last page? Put a fresh page under it.
+        const lastBottom = InkPad.pageTop(this.pages - 1) + InkPad.PAGE_H;
+        if (this._bbox(stroke).maxY > lastBottom - InkPad.NEW_PAGE_ZONE) {
+          this.pages = Math.max(this.pages + 1, InkPad.pagesFor(this.strokes) + 1);
+          this.resize(false);
+        } else {
+          this.redrawAll();
+        }
       }
-      if (changed) {
-        this._growIfNeeded();
-        this.onChange();
-      }
+      if (changed) this.onChange();
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);

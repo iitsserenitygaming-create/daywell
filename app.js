@@ -6,7 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const APP_VERSION = 'v5 · Dec 14'; // keep in step with VERSION in sw.js
+  const APP_VERSION = 'v6 · Dec 14'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------
@@ -105,7 +105,8 @@
     const strokes = pad.strokes; // arrays are replaced, never mutated, so this snapshot is safe
     try {
       if (strokes.length) {
-        await DB.put('ink', { id, schema: SCHEMA, strokes, updatedAt: new Date().toISOString() });
+        // "pages" is optional: older records without it are sized from their strokes.
+        await DB.put('ink', { id, schema: SCHEMA, strokes, pages: pad.pages, updatedAt: new Date().toISOString() });
       } else {
         await DB.remove('ink', id); // you erased everything on this page
       }
@@ -186,7 +187,7 @@
       state.day = normalizeDay(rec, id);
       state.loadFailed = false;
       inkId = id;
-      pad.load(ink && Array.isArray(ink.strokes) ? ink.strokes : []);
+      pad.load(ink && Array.isArray(ink.strokes) ? ink.strokes : [], ink && ink.pages);
     } catch (err) {
       state.loadFailed = true;
       state.day = emptyDay(id);
@@ -683,9 +684,13 @@
   const pad = new InkPad({
     scroller: $('#inkScroller'),
     stage: $('#inkStage'),
+    layer: $('#inkLayer'),
+    sheets: $('#inkSheets'),
+    addPageBtn: $('#addPageBtn'),
     canvas: $('#inkCanvas'),
     live: $('#liveCanvas'),
     onChange: markInkDirty,
+    onPage: (page, total) => { $('#pageIndicator').textContent = `Page ${page} of ${total}`; },
     onHistory: () => {
       $('#undoBtn').disabled = !pad.canUndo;
       $('#redoBtn').disabled = !pad.canRedo;

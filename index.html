@@ -128,11 +128,16 @@
             </select>
             <label class="toggle"><input type="checkbox" id="fingerToggle"> Finger</label>
           </div>
+          <span class="page-indicator" id="pageIndicator">Page 1 of 1</span>
         </div>
         <div id="inkScroller">
           <div id="inkStage" class="paper-lined">
-            <canvas id="inkCanvas"></canvas>
-            <canvas id="liveCanvas"></canvas>
+            <div id="inkLayer">
+              <canvas id="inkCanvas"></canvas>
+              <canvas id="liveCanvas"></canvas>
+            </div>
+            <div id="inkSheets"></div>
+            <button type="button" class="add-page" id="addPageBtn">+ New page</button>
           </div>
         </div>
         <div class="mind-strip">

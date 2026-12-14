@@ -450,3 +450,27 @@ body.no-day-nav .day-nav { display: none !important; }
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px;
   background: var(--accent-soft); border-radius: 12px; font-size: 14px; font-weight: 600;
 }
+
+/* Ink: a stack of notebook pages that scroll vertically */
+#inkScroller { background: var(--bg); border: 0; border-radius: 0; }
+#inkStage { position: relative; }
+#inkStage.paper-lined, #inkStage.paper-dotted, #inkStage.paper-blank { background-image: none; }
+#inkLayer { position: sticky; top: 0; z-index: 2; width: 100%; }
+#inkLayer canvas { position: absolute; left: 0; top: 0; display: block; }
+#inkSheets { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.sheet {
+  position: absolute; left: 0; right: 0; background-color: var(--paper);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 2px 8px rgba(60, 40, 20, 0.08);
+}
+.paper-lined .sheet {
+  background-image: linear-gradient(to bottom, transparent 39px, var(--rule) 39px, var(--rule) 40px);
+  background-size: 100% 40px; background-position: 0 40px;
+}
+.paper-dotted .sheet { background-image: radial-gradient(circle, var(--rule) 1.4px, transparent 1.6px); background-size: 28px 28px; }
+.page-num { position: absolute; right: 16px; bottom: 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.add-page {
+  position: absolute; left: 50%; transform: translateX(-50%); z-index: 3;
+  border: 1.5px dashed var(--accent); background: var(--panel); color: var(--accent);
+  border-radius: 99px; padding: 10px 22px; font-weight: 700; min-height: 44px;
+}
+.page-indicator { font-size: 13px; font-weight: 700; color: var(--muted); padding: 0 6px; white-space: nowrap; }
