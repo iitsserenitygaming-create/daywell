@@ -6,7 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const APP_VERSION = 'v6 · Dec 14'; // keep in step with VERSION in sw.js
+  const APP_VERSION = 'v7 · Dec 14'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------
@@ -200,8 +200,9 @@
     renderAll();
   }
 
-  const TABS = ['write', 'ink', 'tasks', 'calendar', 'journals'];
+  const TABS = ['write', 'ink', 'tasks', 'calendar', 'journals', 'goals', 'routines', 'wins'];
   const DAY_TABS = ['write', 'ink', 'tasks']; // tabs that belong to one dated page
+  const TAB_TITLES = { calendar: 'Calendar', journals: 'Your journals', goals: 'Vision board', routines: 'Hobbies & routines', wins: 'Wins & progress' };
 
   function setTab(tab) {
     if (!TABS.includes(tab)) tab = 'write';
@@ -215,6 +216,9 @@
     if (tab === 'ink') pad.resize(true);
     if (tab === 'calendar') DW.calendar.render();
     if (tab === 'journals') DW.journals.show();
+    if (tab === 'goals') DW.goals.show();
+    if (tab === 'routines' && DW.routines) DW.routines.show();
+    if (tab === 'wins' && DW.wins) DW.wins.show();
   }
 
   // Sidebar: open a day, staying on Write/Ink/Tasks, or jumping to Write from Calendar/Journals.
@@ -246,7 +250,7 @@
     const dayTab = DAY_TABS.includes(state.tab);
     document.body.classList.toggle('no-day-nav', !dayTab);
     if (!dayTab) {
-      $('#dayTitle').textContent = state.tab === 'calendar' ? 'Calendar' : 'Your journals';
+      $('#dayTitle').textContent = TAB_TITLES[state.tab] || '';
       $('#todayBadge').hidden = true;
       $('#todayBtn').hidden = true;
       return;
@@ -484,19 +488,43 @@
     $('#backupDialog').showModal();
   }
 
+  // Goals, routines and wins (DB v3). Photos are Blobs, so the backup stores them as data: URLs.
+  const EXTRA_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers'];
+  const blobToDataUrl = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob);
+  });
+  const dataUrlToBlob = async (s) => (await fetch(s)).blob();
+  async function packImages(list) {
+    return Promise.all(list.map(async (rec) => (rec.image instanceof Blob ? { ...rec, image: await blobToDataUrl(rec.image) } : rec)));
+  }
+  async function unpackImages(list) {
+    return Promise.all(list.map(async (rec) => {
+      if (typeof rec.image === 'string' && rec.image.startsWith('data:image/')) {
+        try { return { ...rec, image: await dataUrlToBlob(rec.image) }; } catch (_) { return { ...rec, image: null }; }
+      }
+      return rec.image instanceof Blob ? rec : { ...rec, image: null };
+    }));
+  }
+
   async function exportBackup() {
     const msg = $('#backupMsg');
     try {
       await flushAll();
+      msg.textContent = 'Preparing backup…';
       const [days, ink, settings, events] = await Promise.all([DB.all('days'), DB.all('ink'), DB.all('settings'), DB.all('events')]);
-      const backup = { app: 'Daywell', format: 2, exportedAt: new Date().toISOString(), days, ink, settings, events };
+      const extra = {};
+      for (const s of EXTRA_STORES) extra[s] = await packImages(await DB.all(s));
+      const backup = { app: 'Daywell', format: 3, exportedAt: new Date().toISOString(), days, ink, settings, events, ...extra };
       const json = JSON.stringify(backup);
       // Read it back before calling it done.
       const check = JSON.parse(json);
-      if (check.days.length !== days.length || check.ink.length !== ink.length || check.events.length !== events.length) {
+      if (check.days.length !== days.length || check.ink.length !== ink.length || check.events.length !== events.length
+        || EXTRA_STORES.some(s => check[s].length !== extra[s].length)) {
         throw new Error('backup check failed');
       }
-      const summary = `${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items`;
+      const photos = ['pins', 'wins'].reduce((n, s) => n + check[s].filter(r => typeof r.image === 'string').length, 0);
+      const summary = `${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items, `
+        + `${extra.pins.length} goal pins, ${extra.routines.length} routines, ${extra.wins.length} wins, ${photos} photos`;
       const name = `daywell-backup-${todayId()}.json`;
       const file = new File([json], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -526,7 +554,12 @@
       const ink = data.ink.filter(d => d && isDayId(d.id) && Array.isArray(d.strokes));
       const settings = Array.isArray(data.settings) ? data.settings.filter(s => s && typeof s.key === 'string') : [];
       const events = Array.isArray(data.events) ? data.events.filter(e => e && typeof e.id === 'string' && isDayId(e.date)) : [];
-      if (!confirm(`Import ${days.length} day records, ${ink.length} ink pages and ${events.length} calendar items from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
+      const extra = {};
+      for (const s of EXTRA_STORES) {
+        extra[s] = Array.isArray(data[s]) ? await unpackImages(data[s].filter(r => r && typeof r.id === 'string')) : [];
+      }
+      const extraCount = EXTRA_STORES.reduce((n, s) => n + extra[s].length, 0);
+      if (!confirm(`Import ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} goals/routines/wins items from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
         msg.textContent = 'Import cancelled.';
         return;
       }
@@ -536,7 +569,11 @@
         ...ink.map(v => ({ store: 'ink', value: v })),
         ...settings.map(v => ({ store: 'settings', value: v })),
         ...events.map(v => ({ store: 'events', value: v })),
+        ...EXTRA_STORES.flatMap(s => extra[s].map(v => ({ store: s, value: v }))),
       ]);
+      await DW.goals.reload();
+      if (DW.routines) await DW.routines.reload();
+      if (DW.wins) await DW.wins.reload();
       state.pages.clear();
       await Lock.load();
       refreshLockUi();
@@ -544,7 +581,7 @@
       await buildIndex();
       await DW.calendar.load();
       await goTo(state.id);
-      msg.textContent = `✓ Imported ${days.length} day records, ${ink.length} ink pages and ${events.length} calendar items.`;
+      msg.textContent = `✓ Imported ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} goals/routines/wins items.`;
     } catch (err) {
       msg.textContent = '⚠︎ Import failed: ' + (err && err.message ? err.message : err);
     }
@@ -893,6 +930,9 @@
       getDay: async (id) => (id === state.id && state.day ? state.day : normalizeDay(await DB.get('days', id), id)),
     });
     DW.journals.init({ openDay, flush: flushAll, normalizeDay, topicName: topicNameById, topics: () => state.topics });
+    DW.goals.init({ openWins: () => setTab('wins') });
+    if (DW.routines) DW.routines.init({ changed: () => DW.calendar.render() });
+    if (DW.wins) DW.wins.init({ changed: () => {} });
     try {
       await DW.calendar.load();
     } catch (err) {

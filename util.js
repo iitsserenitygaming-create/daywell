@@ -49,5 +49,47 @@ const DW = (() => {
     return shortDate(id);
   };
 
-  return { $, $$, el, uid, errText, pad2, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate, monthTitle, fmtTime, relDay };
+  // Shrink a photo/screenshot from the iPad to at most `max` pixels on its long side, as a JPEG Blob.
+  // Keeps storage small (an iPad photo can be 5+ MB; this is usually 200-500 KB).
+  async function shrinkImage(file, max = 1600) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error('That file couldn’t be opened as a picture.'));
+        i.src = url;
+      });
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * scale));
+      const h = Math.max(1, Math.round(img.naturalHeight * scale));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.85));
+      if (!blob) throw new Error('Couldn’t save that picture.');
+      return blob;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  // Picture URLs for Blobs, released when a screen re-renders (so memory doesn't pile up).
+  function urlPool() {
+    let urls = [];
+    return {
+      url(blob) { const u = URL.createObjectURL(blob); urls.push(u); return u; },
+      clear() { urls.forEach(u => URL.revokeObjectURL(u)); urls = []; },
+    };
+  }
+
+  const safeLink = (s) => {
+    const t = (s || '').trim();
+    if (!t) return '';
+    const withScheme = /^https?:\/\//i.test(t) ? t : 'https://' + t;
+    try { const u = new URL(withScheme); return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : ''; } catch (_) { return ''; }
+  };
+  const linkLabel = (href) => { try { return new URL(href).hostname.replace(/^www\./, ''); } catch (_) { return href; } };
+
+  return { $, $$, el, uid, errText, pad2, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate, monthTitle, fmtTime, relDay, shrinkImage, urlPool, safeLink, linkLabel };
 })();

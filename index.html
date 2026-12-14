@@ -83,6 +83,9 @@
         <button role="tab" data-tab="tasks"><span class="tab-icon">☑︎</span>Tasks</button>
         <button role="tab" data-tab="calendar"><span class="tab-icon">▦</span>Calendar</button>
         <button role="tab" data-tab="journals"><span class="tab-icon">❏</span>Journals</button>
+        <button role="tab" data-tab="goals"><span class="tab-icon">✦</span>Goals</button>
+        <button role="tab" data-tab="routines"><span class="tab-icon">↻</span>Routines</button>
+        <button role="tab" data-tab="wins"><span class="tab-icon">★</span>Wins</button>
       </nav>
 
       <!-- WRITE: Apple Pencil Scribble turns handwriting into text -->
@@ -208,6 +211,61 @@
           <span class="muted small" id="journalCount"></span>
         </div>
         <div id="journalList"></div>
+      </section>
+
+      <!-- GOALS: a vision board for any year -->
+      <section class="view scroll-view" id="view-goals">
+        <div class="goals-top">
+          <div class="year-picker">
+            <button type="button" class="icon-btn" id="yearPrev" aria-label="Previous year">‹</button>
+            <button type="button" class="year-label" id="yearLabel" title="Tap to type a year">2027</button>
+            <button type="button" class="icon-btn" id="yearNext" aria-label="Next year">›</button>
+            <span class="goals-word">Goals</span>
+          </div>
+          <span class="spacer"></span>
+          <button type="button" class="pill-btn ghost" id="arrangeBtn">Arrange</button>
+          <button type="button" class="pill-btn" id="addPinBtn">+ Add</button>
+        </div>
+        <div class="board-chips" id="boardChips"></div>
+        <div class="status-filter" id="statusFilter"></div>
+        <p class="muted small" id="goalsSummary"></p>
+        <div class="pin-grid" id="pinGrid"></div>
+      </section>
+
+      <!-- ROUTINES: daily and weekly checklists, with amounts and targets -->
+      <section class="view scroll-view" id="view-routines">
+        <div class="goals-top">
+          <div class="year-picker">
+            <button type="button" class="icon-btn" id="rtPrev" aria-label="Previous day">‹</button>
+            <strong class="rt-date" id="rtDate">Today</strong>
+            <button type="button" class="icon-btn" id="rtNext" aria-label="Next day">›</button>
+            <button type="button" class="pill-btn ghost" id="rtToday" hidden>Today</button>
+          </div>
+          <span class="spacer"></span>
+          <button type="button" class="text-btn" id="rtHiddenBtn">Hidden routines</button>
+          <button type="button" class="pill-btn" id="rtAdd">+ Routine</button>
+        </div>
+        <p class="muted small" id="rtWeekLabel"></p>
+        <div class="stat-row" id="rtSummary"></div>
+        <div id="routineList"></div>
+      </section>
+
+      <!-- WINS: accomplishments and measurable progress -->
+      <section class="view scroll-view" id="view-wins">
+        <div class="goals-top">
+          <h2 class="section-head big-head">Progress</h2>
+          <span class="spacer"></span>
+          <button type="button" class="pill-btn ghost" id="addTrackerBtn">+ Tracker</button>
+        </div>
+        <div class="tracker-list" id="trackerList"></div>
+        <div class="goals-top wins-head">
+          <h2 class="section-head big-head">Wins</h2>
+          <span class="muted small" id="winCount"></span>
+          <span class="spacer"></span>
+          <button type="button" class="pill-btn" id="addWinBtn">+ Add a win</button>
+        </div>
+        <div class="status-filter" id="winFilter"></div>
+        <div id="winList"></div>
       </section>
 
       <footer class="statusbar">
@@ -340,7 +398,192 @@
   <script src="lock.js"></script>
   <script src="ink.js"></script>
   <script src="calendar.js"></script>
+  <!-- Goals: board editor -->
+  <dialog id="boardDialog">
+    <form method="dialog" class="dialog-body" autocomplete="off">
+      <h2 id="boardDialogTitle">New board</h2>
+      <div class="status-filter" id="bdSuggest"></div>
+      <div class="field-row emoji-row">
+        <label class="field">Emoji<input type="text" id="bdEmoji" class="kind-icon-input" maxlength="8"></label>
+        <label class="field">Name<input type="text" id="bdName" maxlength="60" placeholder="e.g. Health & body"></label>
+      </div>
+      <label class="field">Color<select id="bdColor"></select></label>
+      <p class="small error-text" id="bdMsg"></p>
+      <div class="dialog-actions wrap">
+        <button type="button" class="pill-btn" id="bdSave">Save</button>
+        <button type="button" class="pill-btn ghost danger" id="bdDelete">Delete board</button>
+        <span class="spacer"></span>
+        <button class="pill-btn ghost" value="close">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Goals: add / edit a pin -->
+  <dialog id="pinDialog">
+    <form method="dialog" class="dialog-body" autocomplete="off">
+      <h2 id="pinDialogTitle">Add to your board</h2>
+      <label class="field">Board<select id="pdBoard"></select></label>
+      <div class="photo-pick">
+        <img id="pdPreview" alt="" hidden>
+        <div class="photo-actions">
+          <label class="pill-btn ghost"><span id="pdPhotoLabel">📷 Add a photo or screenshot</span><input type="file" id="pdPhoto" accept="image/*" hidden></label>
+          <button type="button" class="text-btn danger" id="pdRemovePhoto" hidden>Remove photo</button>
+        </div>
+      </div>
+      <label class="field">Title<input type="text" id="pdTitle" maxlength="100" placeholder="e.g. Run a 5K"></label>
+      <label class="field">Note<textarea id="pdNote" rows="3" maxlength="400" placeholder="Why it matters, how it’ll feel…"></textarea></label>
+      <label class="field">Link (optional)<input type="url" id="pdLink" inputmode="url" placeholder="https://…"></label>
+      <div class="field">Status
+        <div class="seg" id="pdStatus">
+          <button type="button" data-status="planned">☆ Planned</button>
+          <button type="button" data-status="progress">◐ In progress</button>
+          <button type="button" data-status="achieved">✨ Achieved</button>
+        </div>
+      </div>
+      <label class="toggle"><input type="checkbox" id="pdWide"> Show it big on the board</label>
+      <p class="small error-text" id="pdMsg"></p>
+      <div class="dialog-actions wrap">
+        <button type="button" class="pill-btn" id="pdSave">Save</button>
+        <button type="button" class="pill-btn ghost danger" id="pdDelete">Remove</button>
+        <span class="spacer"></span>
+        <button class="pill-btn ghost" value="close">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Routines: add / edit -->
+  <dialog id="routineDialog">
+    <form method="dialog" class="dialog-body" autocomplete="off">
+      <h2 id="rtDialogTitle">New routine</h2>
+      <div class="field-row emoji-row">
+        <label class="field">Emoji<input type="text" id="rtEmoji" class="kind-icon-input" maxlength="8"></label>
+        <label class="field">Name<input type="text" id="rtName" maxlength="60" placeholder="e.g. Water, Vitamins, Guitar"></label>
+      </div>
+      <div class="field-row">
+        <label class="field">Type
+          <select id="rtKind"><option value="check">Checkbox</option><option value="amount">Amount with a target</option></select>
+        </label>
+        <label class="field">How often
+          <select id="rtFreq"><option value="daily">Daily</option><option value="weekly">Weekly</option></select>
+        </label>
+      </div>
+      <label class="field" id="rtTimesWrap">Times per week<input type="number" id="rtTimes" min="1" max="7" inputmode="numeric"></label>
+      <div id="rtAmountFields">
+        <div class="field-row">
+          <label class="field"><span id="rtTargetLabel">Target each day</span><input type="number" id="rtTarget" min="0" step="any" inputmode="decimal" placeholder="64"></label>
+          <label class="field">Unit<input type="text" id="rtUnit" maxlength="16" placeholder="oz, g, min…"></label>
+        </div>
+        <label class="field">Quick-add button amount<input type="number" id="rtStep" min="0" step="any" inputmode="decimal" placeholder="8"></label>
+      </div>
+      <p class="small error-text" id="rtMsg"></p>
+      <div class="dialog-actions wrap">
+        <button type="button" class="pill-btn" id="rtSave">Save</button>
+        <button type="button" class="pill-btn ghost" id="rtUp" aria-label="Move up">↑</button>
+        <button type="button" class="pill-btn ghost" id="rtDown" aria-label="Move down">↓</button>
+        <button type="button" class="pill-btn ghost danger" id="rtArchive">Hide</button>
+        <span class="spacer"></span>
+        <button class="pill-btn ghost" value="close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="rtHiddenDialog">
+    <form method="dialog" class="dialog-body">
+      <h2>Hidden routines</h2>
+      <p class="muted small">Hidden routines keep all their past check-ins.</p>
+      <div id="rtHiddenList"></div>
+      <div class="dialog-actions"><button class="pill-btn ghost" value="close">Done</button></div>
+    </form>
+  </dialog>
+
+  <!-- Wins: add / edit a win -->
+  <dialog id="winDialog">
+    <form method="dialog" class="dialog-body" autocomplete="off">
+      <h2 id="winDialogTitle">Add a win 🎉</h2>
+      <label class="field">What did you achieve?<input type="text" id="wdTitle" maxlength="120" placeholder="e.g. Ran my first mile without stopping"></label>
+      <div class="field-row">
+        <label class="field">Date<input type="date" id="wdDate"></label>
+        <label class="field">Kind<select id="wdCategory"></select></label>
+      </div>
+      <div class="photo-pick">
+        <img id="wdPreview" alt="" hidden>
+        <div class="photo-actions">
+          <label class="pill-btn ghost"><span id="wdPhotoLabel">📷 Add a photo</span><input type="file" id="wdPhoto" accept="image/*" hidden></label>
+          <button type="button" class="text-btn danger" id="wdRemovePhoto" hidden>Remove photo</button>
+        </div>
+      </div>
+      <label class="field">Note<textarea id="wdNote" rows="3" maxlength="1000" placeholder="How it felt, what it took…"></textarea></label>
+      <p class="small error-text" id="wdMsg"></p>
+      <div class="dialog-actions wrap">
+        <button type="button" class="pill-btn" id="wdSave">Save</button>
+        <button type="button" class="pill-btn ghost danger" id="wdDelete">Delete</button>
+        <span class="spacer"></span>
+        <button class="pill-btn ghost" value="close">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Wins: tracker settings -->
+  <dialog id="trackerDialog">
+    <form method="dialog" class="dialog-body" autocomplete="off">
+      <h2 id="trDialogTitle">New tracker</h2>
+      <div class="field-row emoji-row">
+        <label class="field">Emoji<input type="text" id="trEmoji" class="kind-icon-input" maxlength="8"></label>
+        <label class="field">Name<input type="text" id="trName" maxlength="60" placeholder="e.g. Weight, Squat, Savings"></label>
+      </div>
+      <div class="field-row">
+        <label class="field">Unit<input type="text" id="trUnit" maxlength="16" placeholder="lb, kg, $, reps…"></label>
+        <label class="field">Progress means the number goes
+          <select id="trDirection"><option value="up">Up</option><option value="down">Down</option></select>
+        </label>
+      </div>
+      <div class="field-row">
+        <label class="field">Starting point (optional)<input type="number" id="trStart" step="any" inputmode="decimal" placeholder="first entry"></label>
+        <label class="field">Goal (optional)<input type="number" id="trGoal" step="any" inputmode="decimal"></label>
+      </div>
+      <label class="field">Celebrate every… (optional)<input type="number" id="trMilestone" min="0" step="any" inputmode="decimal" placeholder="e.g. 5 → every 5 lb"></label>
+      <div class="field">Numbers to show on the card
+        <div class="show-grid" id="trShow"></div>
+      </div>
+      <p class="small error-text" id="trMsg"></p>
+      <div class="dialog-actions wrap">
+        <button type="button" class="pill-btn" id="trSave">Save</button>
+        <button type="button" class="pill-btn ghost danger" id="trDelete">Delete tracker</button>
+        <span class="spacer"></span>
+        <button class="pill-btn ghost" value="close">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Wins: log a number -->
+  <dialog id="logDialog">
+    <form class="dialog-body" id="logForm" autocomplete="off">
+      <h2 id="logDialogTitle">Log progress</h2>
+      <div class="field-row">
+        <label class="field">Number<span class="amount-wrap"><input type="number" id="lgValue" step="any" inputmode="decimal"><span id="lgUnit" class="muted"></span></span></label>
+        <label class="field">Date<input type="date" id="lgDate"></label>
+      </div>
+      <label class="field">Note (optional)<input type="text" id="lgNote" maxlength="120"></label>
+      <p class="small error-text" id="lgMsg"></p>
+      <div class="dialog-actions">
+        <button type="button" class="pill-btn ghost" id="lgCancel">Cancel</button>
+        <button type="submit" class="pill-btn" id="lgSave">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="historyDialog">
+    <form method="dialog" class="dialog-body">
+      <h2 id="histDialogTitle">History</h2>
+      <div id="histList" class="hist-list"></div>
+      <div class="dialog-actions"><button class="pill-btn ghost" value="close">Done</button></div>
+    </form>
+  </dialog>
+
   <script src="journals.js"></script>
+  <script src="goals.js"></script>
+  <script src="routines.js"></script>
+  <script src="wins.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

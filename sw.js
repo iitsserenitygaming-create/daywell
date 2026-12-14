@@ -6,7 +6,7 @@
  * Offline (or the network is too slow): use the saved copy.
  * When you change any app file, bump VERSION (and APP_VERSION in app.js).
  */
-const VERSION = 'daywell-v6';
+const VERSION = 'daywell-v7';
 const NETWORK_TIMEOUT_MS = 3000;
 const ASSETS = [
   './',
@@ -18,6 +18,9 @@ const ASSETS = [
   'ink.js',
   'calendar.js',
   'journals.js',
+  'goals.js',
+  'routines.js',
+  'wins.js',
   'app.js',
   'manifest.webmanifest',
   'icons/icon-180.png',

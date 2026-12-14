@@ -193,6 +193,8 @@ DW.calendar = (() => {
     const items = entries(id, id);
     let day = null;
     try { day = await cal.hooks.getDay(id); } catch (_) { /* show the rest anyway */ }
+    let routineDone = [];
+    try { if (DW.routines) routineDone = await DW.routines.summaryFor(id); } catch (_) { /* optional */ }
     if (token !== panelToken) return;
 
     const topicNames = day ? day.checkedTopics.map(cal.hooks.topicName).filter(Boolean) : [];
@@ -230,6 +232,9 @@ DW.calendar = (() => {
         ? el('ul', { class: 'peek-tasks' }, tasks.map(t => el('li', { class: t.done ? 'done' : '', text: (t.done ? '✓ ' : '○ ') + (t.title || 'Untitled') })))
         : el('p', { class: 'muted small', text: 'No tasks for this day.' }),
       el('button', { class: 'text-btn', type: 'button', text: 'Open tasks →', onclick: () => cal.hooks.openDay(id, 'tasks') }),
+
+      routineDone.length ? el('h3', { class: 'panel-label', text: 'Routines' }) : null,
+      routineDone.length ? el('div', { class: 'chips small-chips' }, routineDone.map(n => el('span', { class: 'chip static', text: n }))) : null,
     );
   }
 

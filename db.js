@@ -6,13 +6,22 @@
  *            so editing topics/tasks/text never rewrites (or risks) a day's handwriting.
  *   settings { key, ... }  e.g. { key: "topics", list: [{id,name,archived}] }, { key: "eventKinds", list }
  *   events   (added in DB version 2) { id, title, kind, date, time, repeat, until, skips: [date], notes, updatedAt }
+ *   Added in DB version 3:
+ *   boards      { id, year, name, emoji, color, order }                       Goals boards
+ *   pins        { id, boardId, title, note, link, status, size, order, image: Blob|null, achievedAt }
+ *   routines    { id, name, emoji, kind: "check"|"amount", freq: "daily"|"weekly", target, unit, step, order, archived }
+ *   routineLogs { id: "YYYY-MM-DD|routineId", date, routineId, value, target }   (target = snapshot at the time)
+ *   wins        { id, title, date, category, note, image: Blob|null }
+ *   trackers    { id, name, unit, direction: "down"|"up", start, goal, milestone, show: {...}, entries: [{id,date,value,note}] }
  *
  * Migration rule: never rename or delete fields in place. Add a new DB_VERSION
  * step in onupgradeneeded, and keep normalize functions in app.js tolerant of old records.
  */
 const DB = (() => {
   const NAME = 'daywell';
-  const DB_VERSION = 2; // v2: adds the "events" store (calendar). Existing stores are untouched.
+  // v2: adds "events" (calendar). v3: adds goals, routines, wins stores. Existing stores are never touched.
+  const DB_VERSION = 3;
+  const V3_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers'];
   let dbPromise = null;
 
   function open() {
@@ -25,6 +34,7 @@ const DB = (() => {
         if (!db.objectStoreNames.contains('ink')) db.createObjectStore('ink', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
         if (!db.objectStoreNames.contains('events')) db.createObjectStore('events', { keyPath: 'id' });
+        for (const name of V3_STORES) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
       };
       req.onsuccess = () => {
         const db = req.result;
@@ -68,6 +78,8 @@ const DB = (() => {
     remove: (store, key) => run(store, 'readwrite', tx => tx.objectStore(store).delete(key)),
     all: (store) => run(store, 'readonly', tx => tx.objectStore(store).getAll()),
     keys: (store) => run(store, 'readonly', tx => tx.objectStore(store).getAllKeys()),
+    // Records whose id sorts between lower and upper (e.g. a week of "YYYY-MM-DD|..." logs).
+    range: (store, lower, upper) => run(store, 'readonly', tx => tx.objectStore(store).getAll(IDBKeyRange.bound(lower, upper))),
     // Write many records across stores in ONE transaction (used by import).
     putMany: (entries) => {
       const stores = [...new Set(entries.map(e => e.store))];
