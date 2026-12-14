@@ -60,6 +60,7 @@
         <button class="text-btn" id="openBackup">Backup &amp; storage</button>
         <button class="text-btn" id="openLock">Passcode lock</button>
         <button class="text-btn" id="lockNow" hidden>🔒 Lock now</button>
+        <span class="muted small" id="appVersion"></span>
       </div>
     </aside>
     <div id="backdrop"></div>
@@ -181,7 +182,23 @@
 
       <!-- JOURNALS: read back past entries -->
       <section class="view scroll-view" id="view-journals">
+        <section class="card tally-card" aria-labelledby="tallyTitle">
+          <div class="tally-head">
+            <h2 id="tallyTitle">What was on my mind: tally</h2>
+            <div class="tally-ranges" role="group" aria-label="Time period" id="tallyRanges">
+              <button type="button" data-range="week">This week</button>
+              <button type="button" data-range="month">This month</button>
+              <button type="button" data-range="3months">3 months</button>
+              <button type="button" data-range="year">This year</button>
+              <button type="button" data-range="all">All time</button>
+            </div>
+          </div>
+          <p class="muted small" id="tallySummary"></p>
+          <ul class="tally-list" id="tallyList"></ul>
+          <p class="muted small">Counts come only from the topics you checked under each journal page. Tap a topic to read those entries.</p>
+        </section>
         <div class="journals-head">
+          <div class="topic-filter" id="topicFilter" hidden></div>
           <input type="search" id="journalSearch" placeholder="Search your journals (words, topics, dates)" autocomplete="off">
           <span class="muted small" id="journalCount"></span>
         </div>

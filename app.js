@@ -6,6 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
+  const APP_VERSION = 'v5 · Dec 14'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------
@@ -835,8 +836,26 @@
 
   // ---------- start ----------
   async function init() {
+    $('#appVersion').textContent = 'Daywell ' + APP_VERSION;
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(err => console.warn('Offline cache not available:', err));
+      // If a newer version takes over while the app is open, save and reload once to show it.
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', async () => {
+        if (!hadController || reloading) return;
+        reloading = true;
+        await flushAll();
+        location.reload();
+      });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          // iPad Home Screen apps often resume instead of restarting, so check for updates on return too.
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && navigator.onLine) reg.update().catch(() => {});
+          });
+          if (navigator.onLine) reg.update().catch(() => {});
+        })
+        .catch(err => console.warn('Offline cache not available:', err));
     }
     if (navigator.storage && navigator.storage.persist) {
       navigator.storage.persist().catch(() => {});
@@ -868,7 +887,7 @@
       // The open day may have unsaved edits, so use the in-memory copy for it.
       getDay: async (id) => (id === state.id && state.day ? state.day : normalizeDay(await DB.get('days', id), id)),
     });
-    DW.journals.init({ openDay, flush: flushAll, normalizeDay, topicName: topicNameById });
+    DW.journals.init({ openDay, flush: flushAll, normalizeDay, topicName: topicNameById, topics: () => state.topics });
     try {
       await DW.calendar.load();
     } catch (err) {

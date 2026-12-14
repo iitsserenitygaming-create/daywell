@@ -424,3 +424,29 @@ body.no-day-nav .day-nav { display: none !important; }
 .more-btn { align-self: center; }
 .empty-state { text-align: center; padding: 40px 20px; color: var(--muted); }
 .empty-state .big { font-size: 44px; margin: 0; }
+
+/* "What was on my mind?" tally (Journals tab) */
+.tally-card { max-width: 760px; margin: 0 auto 14px; }
+.tally-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tally-head h2 { margin: 0; font-size: 18px; }
+.tally-ranges { display: flex; flex-wrap: wrap; gap: 4px; }
+.tally-ranges button {
+  border: 1px solid var(--border); background: none; border-radius: 99px; padding: 6px 11px;
+  font-size: 13px; font-weight: 600; color: var(--muted); min-height: 34px;
+}
+.tally-ranges button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.tally-list { list-style: none; margin: 10px 0 6px; padding: 0; }
+.tally-row {
+  width: 100%; display: grid; grid-template-columns: minmax(90px, 32%) 1fr auto; align-items: center; gap: 10px;
+  border: 0; background: none; padding: 7px 6px; border-radius: 10px; text-align: left; min-height: 40px;
+}
+.tally-row:active, .tally-row.active { background: var(--accent-soft); }
+.tally-name { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tally-row.zero .tally-name { color: var(--muted); font-weight: 400; }
+.tally-track { height: 12px; border-radius: 4px; background: var(--border); background: color-mix(in srgb, var(--border) 50%, transparent); overflow: hidden; }
+.tally-bar { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.tally-count { font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
+.topic-filter {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px;
+  background: var(--accent-soft); border-radius: 12px; font-size: 14px; font-weight: 600;
+}

@@ -1,9 +1,13 @@
 /* Daywell offline support.
- * Caches the app's own files so it opens with no internet.
+ * Keeps a copy of the app's own files so it opens with no internet.
  * Your journal data is NOT here — it lives in IndexedDB on the device.
- * When you change any app file, bump VERSION so iPads pick up the update.
+ *
+ * Online:  always fetch the newest app files (and refresh the offline copy).
+ * Offline (or the network is too slow): use the saved copy.
+ * When you change any app file, bump VERSION (and APP_VERSION in app.js).
  */
-const VERSION = 'daywell-v3';
+const VERSION = 'daywell-v5';
+const NETWORK_TIMEOUT_MS = 3000;
 const ASSETS = [
   './',
   'index.html',
@@ -22,7 +26,12 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(VERSION)
+      // cache: 'reload' skips the browser's own HTTP cache, so we never save a stale file.
+      .then((cache) => cache.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -33,7 +42,13 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Offline-first: answer from the cache, refresh the cache in the background when online.
+function withTimeout(promise, ms) {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(null), ms);
+    promise.then((v) => { clearTimeout(t); resolve(v); }, () => { clearTimeout(t); resolve(null); });
+  });
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
@@ -45,19 +60,24 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);
-    const key = req.mode === 'navigate' ? 'index.html' : req;
-    const cached = await cache.match(key, { ignoreSearch: true });
-    const network = fetch(req)
+    const key = req.mode === 'navigate' ? 'index.html' : url.pathname.slice(scopePath.length) || 'index.html';
+
+    // Network first, so updates show up right away when you're online.
+    const fresh = fetch(req, { cache: 'no-cache' })
       .then((res) => {
-        if (res && res.ok && res.type === 'basic') cache.put(key, res.clone());
+        if (res && res.ok && res.type === 'basic') {
+          const copy = res.clone();
+          event.waitUntil(cache.put(key, copy));
+        }
         return res;
-      })
-      .catch(() => null);
-    if (cached) {
-      event.waitUntil(network);
-      return cached;
-    }
-    const res = await network;
-    return res || new Response('Daywell is offline and this file is not cached yet.', { status: 503 });
+      });
+    const res = await withTimeout(fresh, NETWORK_TIMEOUT_MS);
+    if (res && res.ok) return res;
+
+    // Offline, slow, or an error: use the saved copy.
+    const cached = await cache.match(key, { ignoreSearch: true });
+    if (cached) return cached;
+    const late = await fresh.catch(() => null); // nothing saved yet: wait for the network after all
+    return late || new Response('Daywell is offline and this file is not saved yet.', { status: 503 });
   })());
 });
