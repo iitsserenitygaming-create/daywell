@@ -1,24 +1,12 @@
-/* Daywell — milestone 1: Today, dated pages, Scribble writing, Pencil ink,
- * "What was on my mind?" topics, and daily tasks. Works offline. */
+/* Daywell: Today, dated journal pages (Scribble writing + Pencil ink), "What was on my mind?"
+ * topics, tasks, an editable calendar, and a journal reader. Works offline. */
 (() => {
   'use strict';
 
-  const $ = (sel) => document.querySelector(sel);
+  const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const uid = () => (window.crypto && crypto.randomUUID)
-    ? crypto.randomUUID()
-    : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
-  // ---------- dates (stable IDs: local "YYYY-MM-DD") ----------
-  const pad2 = (n) => String(n).padStart(2, '0');
-  const idOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  const dateOf = (id) => { const [y, m, d] = id.split('-').map(Number); return new Date(y, m - 1, d); };
-  const addDays = (id, n) => { const d = dateOf(id); d.setDate(d.getDate() + n); return idOf(d); };
-  const todayId = () => idOf(new Date());
-  const isDayId = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
-  const longDate = (id) => dateOf(id).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  const shortDate = (id) => dateOf(id).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 
   // ---------- state ----------
   const state = {
@@ -148,6 +136,7 @@
     else state.pages.delete(id);
     renderCalendar();
     renderRecent();
+    if (state.tab === 'calendar') DW.calendar.render();
   }
 
   async function buildIndex() {
@@ -209,13 +198,34 @@
     renderAll();
   }
 
+  const TABS = ['write', 'ink', 'tasks', 'calendar', 'journals'];
+  const DAY_TABS = ['write', 'ink', 'tasks']; // tabs that belong to one dated page
+
   function setTab(tab) {
-    if (!['write', 'ink', 'day'].includes(tab)) tab = 'write';
+    if (!TABS.includes(tab)) tab = 'write';
+    const prev = state.tab;
     state.tab = tab;
     localStorage.setItem('daywell.tab', tab);
-    document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
+    $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
+    renderHeader();
+    if (prev !== tab && DAY_TABS.includes(prev)) flushAll();
     if (tab === 'ink') pad.resize(true);
+    if (tab === 'calendar') DW.calendar.render();
+    if (tab === 'journals') DW.journals.show();
+  }
+
+  // Sidebar: open a day, staying on Write/Ink/Tasks, or jumping to Write from Calendar/Journals.
+  function showDay(id) {
+    if (DAY_TABS.includes(state.tab)) goTo(id);
+    else openDay(id, 'write');
+  }
+
+  // Open a specific day on a specific tab (used by Calendar and Journals).
+  async function openDay(id, tab) {
+    openSidebar(false);
+    await goTo(id);
+    setTab(tab || 'write');
   }
 
   function openSidebar(open) { document.body.classList.toggle('sidebar-open', open); }
@@ -231,6 +241,14 @@
   }
 
   function renderHeader() {
+    const dayTab = DAY_TABS.includes(state.tab);
+    document.body.classList.toggle('no-day-nav', !dayTab);
+    if (!dayTab) {
+      $('#dayTitle').textContent = state.tab === 'calendar' ? 'Calendar' : 'Your journals';
+      $('#todayBadge').hidden = true;
+      $('#todayBtn').hidden = true;
+      return;
+    }
     $('#dayTitle').textContent = longDate(state.id);
     $('#todayBadge').hidden = state.id !== todayId();
     $('#todayBtn').hidden = state.id === todayId();
@@ -243,52 +261,57 @@
     ta.disabled = state.loadFailed;
   }
 
-  function el(tag, props = {}, children = []) {
-    const n = document.createElement(tag);
-    for (const [k, v] of Object.entries(props)) {
-      if (k === 'class') n.className = v;
-      else if (k === 'text') n.textContent = v;
-      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
-      else if (v === true) n.setAttribute(k, '');
-      else if (v !== false && v != null) n.setAttribute(k, v);
+
+  // The "What was on my mind?" checklist sits under both journal pages (Write and Ink).
+  function renderTopics() {
+    const active = state.topics.filter(t => !t.archived);
+    for (const wrap of $$('[data-topics]')) {
+      wrap.replaceChildren();
+      if (!active.length) {
+        wrap.append(el('p', { class: 'muted small', text: 'No topics yet. Tap “Edit topics” to add some.' }));
+      }
+      for (const t of active) {
+        const on = state.day.checkedTopics.includes(t.id);
+        wrap.append(el('button', {
+          class: 'chip', type: 'button', 'aria-pressed': String(on), text: topicName(t),
+          onclick: () => {
+            if (state.loadFailed) return;
+            const list = state.day.checkedTopics;
+            const i = list.indexOf(t.id);
+            if (i >= 0) list.splice(i, 1); else list.push(t.id);
+            markDayDirty();
+            renderTopics();
+          },
+        }));
+      }
     }
-    for (const c of [].concat(children)) if (c) n.append(c);
-    return n;
   }
 
-  function renderTopics() {
-    const wrap = $('#topicChips');
-    wrap.replaceChildren();
-    const active = state.topics.filter(t => !t.archived);
-    if (!active.length) {
-      wrap.append(el('p', { class: 'muted small', text: 'No topics yet — tap “Edit topics” to add some.' }));
-    }
-    for (const t of active) {
-      const on = state.day.checkedTopics.includes(t.id);
-      wrap.append(el('button', {
-        class: 'chip', 'aria-pressed': String(on), text: topicName(t),
-        onclick: () => {
-          if (state.loadFailed) return;
-          const list = state.day.checkedTopics;
-          const i = list.indexOf(t.id);
-          if (i >= 0) list.splice(i, 1); else list.push(t.id);
-          markDayDirty();
-          renderTopics();
-        },
-      }));
-    }
+  function renderTaskProgress() {
+    const tasks = state.day.tasks;
+    const done = tasks.filter(t => t.done).length;
+    $('#taskProgress').textContent = tasks.length ? `${done} of ${tasks.length} crossed off` : '';
   }
 
   function renderTasks() {
     const list = $('#taskList');
     list.replaceChildren();
     const tasks = state.day.tasks;
-    if (!tasks.length) list.append(el('li', { class: 'empty', text: 'No tasks for this day yet.' }));
+    if (!tasks.length) list.append(el('li', { class: 'empty', text: 'No tasks for this day yet. Add one below.' }));
     tasks.forEach((t, i) => {
       const li = el('li', { class: t.done ? 'done' : '' });
-      const cb = el('input', { type: 'checkbox', 'aria-label': 'Done' });
-      cb.checked = t.done;
-      cb.addEventListener('change', () => { t.done = cb.checked; li.classList.toggle('done', t.done); markDayDirty(); updateMoveButton(); });
+      // Tap the circle to cross a task off (tap again to bring it back).
+      const cb = el('button', { type: 'button', class: 'task-check', 'aria-pressed': String(t.done), 'aria-label': t.done ? 'Mark not done' : 'Cross off' });
+      cb.addEventListener('click', () => {
+        if (state.loadFailed) return;
+        t.done = !t.done;
+        li.classList.toggle('done', t.done);
+        cb.setAttribute('aria-pressed', String(t.done));
+        cb.setAttribute('aria-label', t.done ? 'Mark not done' : 'Cross off');
+        markDayDirty();
+        updateMoveButton();
+        renderTaskProgress();
+      });
       const input = el('input', { type: 'text', 'aria-label': 'Task', enterkeyhint: 'done' });
       input.value = t.title;
       input.addEventListener('input', () => { t.title = input.value; markDayDirty(); });
@@ -301,10 +324,11 @@
           if (t.title.trim() && !confirm(`Delete “${t.title.trim()}”?`)) return;
           tasks.splice(i, 1); markDayDirty(); renderTasks();
         } });
-      li.append(cb, input, up, down, del);
+      li.append(cb, el('div', { class: 'task-text' }, [input]), up, down, del);
       list.append(li);
     });
     updateMoveButton();
+    renderTaskProgress();
 
     function swap(a, b) {
       if (b < 0 || b >= tasks.length) return;
@@ -367,7 +391,7 @@
       ].join(' ');
       grid.append(el('button', {
         class: cls, text: String(d.getDate()), 'aria-label': longDate(id),
-        onclick: () => { openSidebar(false); goTo(id); },
+        onclick: () => { openSidebar(false); showDay(id); },
       }));
     }
   }
@@ -385,7 +409,7 @@
       const prev = info.preview || (info.ink ? '✎ Handwriting' : '');
       ul.append(el('li', {}, el('button', {
         class: id === state.id ? 'selected' : '',
-        onclick: () => { openSidebar(false); goTo(id); },
+        onclick: () => { openSidebar(false); showDay(id); },
       }, [
         el('span', { class: 'r-date', text: shortDate(id) + (info.ink && info.preview ? '  ✎' : '') }),
         prev ? el('span', { class: 'r-prev', text: prev }) : null,
@@ -462,23 +486,26 @@
     const msg = $('#backupMsg');
     try {
       await flushAll();
-      const [days, ink, settings] = await Promise.all([DB.all('days'), DB.all('ink'), DB.all('settings')]);
-      const backup = { app: 'Daywell', format: 1, exportedAt: new Date().toISOString(), days, ink, settings };
+      const [days, ink, settings, events] = await Promise.all([DB.all('days'), DB.all('ink'), DB.all('settings'), DB.all('events')]);
+      const backup = { app: 'Daywell', format: 2, exportedAt: new Date().toISOString(), days, ink, settings, events };
       const json = JSON.stringify(backup);
       // Read it back before calling it done.
       const check = JSON.parse(json);
-      if (check.days.length !== days.length || check.ink.length !== ink.length) throw new Error('backup check failed');
+      if (check.days.length !== days.length || check.ink.length !== ink.length || check.events.length !== events.length) {
+        throw new Error('backup check failed');
+      }
+      const summary = `${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items`;
       const name = `daywell-backup-${todayId()}.json`;
       const file = new File([json], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: name });
-        msg.textContent = `✓ Backup ready (${days.length} day records, ${ink.length} ink pages). Choose “Save to Files”.`;
+        msg.textContent = `✓ Backup ready (${summary}). Choose “Save to Files”.`;
       } else {
         const url = URL.createObjectURL(file);
         const a = el('a', { href: url, download: name });
         document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
-        msg.textContent = `✓ Downloaded ${name} (${days.length} day records, ${ink.length} ink pages).`;
+        msg.textContent = `✓ Downloaded ${name} (${summary}).`;
       }
     } catch (err) {
       if (err && err.name === 'AbortError') { msg.textContent = 'Export cancelled.'; return; }
@@ -496,7 +523,8 @@
       const days = data.days.filter(d => d && isDayId(d.id));
       const ink = data.ink.filter(d => d && isDayId(d.id) && Array.isArray(d.strokes));
       const settings = Array.isArray(data.settings) ? data.settings.filter(s => s && typeof s.key === 'string') : [];
-      if (!confirm(`Import ${days.length} day records and ${ink.length} ink pages from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
+      const events = Array.isArray(data.events) ? data.events.filter(e => e && typeof e.id === 'string' && isDayId(e.date)) : [];
+      if (!confirm(`Import ${days.length} day records, ${ink.length} ink pages and ${events.length} calendar items from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
         msg.textContent = 'Import cancelled.';
         return;
       }
@@ -505,14 +533,16 @@
         ...days.map(v => ({ store: 'days', value: v })),
         ...ink.map(v => ({ store: 'ink', value: v })),
         ...settings.map(v => ({ store: 'settings', value: v })),
+        ...events.map(v => ({ store: 'events', value: v })),
       ]);
       state.pages.clear();
       await Lock.load();
       refreshLockUi();
       await loadTopics();
       await buildIndex();
+      await DW.calendar.load();
       await goTo(state.id);
-      msg.textContent = `✓ Imported ${days.length} day records and ${ink.length} ink pages.`;
+      msg.textContent = `✓ Imported ${days.length} day records, ${ink.length} ink pages and ${events.length} calendar items.`;
     } catch (err) {
       msg.textContent = '⚠︎ Import failed: ' + (err && err.message ? err.message : err);
     }
@@ -725,7 +755,7 @@
     $('#prevDay').addEventListener('click', () => goTo(addDays(state.id, -1)));
     $('#nextDay').addEventListener('click', () => goTo(addDays(state.id, 1)));
     $('#todayBtn').addEventListener('click', () => goTo(todayId()));
-    $('#sideToday').addEventListener('click', () => { openSidebar(false); goTo(todayId()); });
+    $('#sideToday').addEventListener('click', () => { openSidebar(false); showDay(todayId()); });
     $('#menuBtn').addEventListener('click', () => openSidebar(true));
     $('#closeSidebar').addEventListener('click', () => openSidebar(false));
     $('#backdrop').addEventListener('click', () => openSidebar(false));
@@ -761,7 +791,7 @@
     $('#moveUnfinished').addEventListener('click', moveUnfinished);
 
     $('#openTopics').addEventListener('click', openTopics);
-    $('#editTopicsInline').addEventListener('click', openTopics);
+    $$('[data-edit-topics]').forEach(b => b.addEventListener('click', openTopics));
     $('#addTopicBtn').addEventListener('click', addTopic);
     $('#newTopic').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addTopic(); } });
     $('#topicsDialog').addEventListener('close', () => { saveTopics(); renderTopics(); });
@@ -826,6 +856,21 @@
     try {
       await loadTopics();
       await buildIndex();
+    } catch (err) {
+      setStatus('error', err);
+    }
+    const topicNameById = (topicId) => { const t = state.topics.find(x => x.id === topicId); return t ? topicName(t) : ''; };
+    DW.calendar.init({
+      openDay,
+      topicName: topicNameById,
+      hasPage: (id) => state.pages.has(id),
+      hasInk: (id) => !!(state.pages.get(id) || {}).ink,
+      // The open day may have unsaved edits, so use the in-memory copy for it.
+      getDay: async (id) => (id === state.id && state.day ? state.day : normalizeDay(await DB.get('days', id), id)),
+    });
+    DW.journals.init({ openDay, flush: flushAll, normalizeDay, topicName: topicNameById });
+    try {
+      await DW.calendar.load();
     } catch (err) {
       setStatus('error', err);
     }

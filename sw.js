@@ -3,14 +3,17 @@
  * Your journal data is NOT here — it lives in IndexedDB on the device.
  * When you change any app file, bump VERSION so iPads pick up the update.
  */
-const VERSION = 'daywell-v2';
+const VERSION = 'daywell-v3';
 const ASSETS = [
   './',
   'index.html',
   'styles.css',
+  'util.js',
   'db.js',
   'lock.js',
   'ink.js',
+  'calendar.js',
+  'journals.js',
   'app.js',
   'manifest.webmanifest',
   'icons/icon-180.png',
@@ -33,7 +36,12 @@ self.addEventListener('activate', (event) => {
 // Offline-first: answer from the cache, refresh the cache in the background when online.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Only stand in for the app's own page; any other page on the site goes to the network as normal.
+  const scopePath = new URL(self.registration.scope).pathname;
+  const isAppPage = url.pathname === scopePath || url.pathname === scopePath + 'index.html';
+  if (req.mode === 'navigate' && !isAppPage) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);

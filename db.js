@@ -4,14 +4,15 @@
  *   days     { id: "YYYY-MM-DD", schema, text, checkedTopics: [topicId], tasks: [{id,title,done}], updatedAt }
  *   ink      { id: "YYYY-MM-DD", schema, strokes: [...], updatedAt }   <- separate from days on purpose,
  *            so editing topics/tasks/text never rewrites (or risks) a day's handwriting.
- *   settings { key, ... }  e.g. { key: "topics", list: [{id,name,archived}] }
+ *   settings { key, ... }  e.g. { key: "topics", list: [{id,name,archived}] }, { key: "eventKinds", list }
+ *   events   (added in DB version 2) { id, title, kind, date, time, repeat, until, skips: [date], notes, updatedAt }
  *
  * Migration rule: never rename or delete fields in place. Add a new DB_VERSION
  * step in onupgradeneeded, and keep normalize functions in app.js tolerant of old records.
  */
 const DB = (() => {
   const NAME = 'daywell';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2; // v2: adds the "events" store (calendar). Existing stores are untouched.
   let dbPromise = null;
 
   function open() {
@@ -23,6 +24,7 @@ const DB = (() => {
         if (!db.objectStoreNames.contains('days')) db.createObjectStore('days', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('ink')) db.createObjectStore('ink', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+        if (!db.objectStoreNames.contains('events')) db.createObjectStore('events', { keyPath: 'id' });
       };
       req.onsuccess = () => {
         const db = req.result;

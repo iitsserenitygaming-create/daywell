@@ -67,19 +67,21 @@
     <main>
       <header class="topbar">
         <button class="icon-btn" id="menuBtn" aria-label="Menu">☰</button>
-        <button class="icon-btn" id="prevDay" aria-label="Previous day">‹</button>
+        <button class="icon-btn day-nav" id="prevDay" aria-label="Previous day">‹</button>
         <div class="day-title">
           <h1 id="dayTitle"></h1>
-          <span id="todayBadge" class="badge">Today</span>
+          <span id="todayBadge" class="badge day-nav">Today</span>
         </div>
-        <button class="icon-btn" id="nextDay" aria-label="Next day">›</button>
-        <button class="pill-btn" id="todayBtn" hidden>Today</button>
+        <button class="icon-btn day-nav" id="nextDay" aria-label="Next day">›</button>
+        <button class="pill-btn day-nav" id="todayBtn" hidden>Today</button>
       </header>
 
       <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="write">Write</button>
-        <button role="tab" data-tab="ink">Ink</button>
-        <button role="tab" data-tab="day">Mind &amp; Tasks</button>
+        <button role="tab" data-tab="write"><span class="tab-icon">✍︎</span>Write</button>
+        <button role="tab" data-tab="ink"><span class="tab-icon">✎</span>Ink</button>
+        <button role="tab" data-tab="tasks"><span class="tab-icon">☑︎</span>Tasks</button>
+        <button role="tab" data-tab="calendar"><span class="tab-icon">▦</span>Calendar</button>
+        <button role="tab" data-tab="journals"><span class="tab-icon">❏</span>Journals</button>
       </nav>
 
       <!-- WRITE: Apple Pencil Scribble turns handwriting into text -->
@@ -90,6 +92,13 @@
         </div>
         <textarea id="journalText" class="paper-text" spellcheck="true"
           placeholder="Write here with your Apple Pencil…"></textarea>
+        <div class="mind-strip">
+          <div class="mind-head">
+            <span>What was on my mind? <span class="muted">Check what you wrote about.</span></span>
+            <button class="text-btn small" data-edit-topics>Edit topics</button>
+          </div>
+          <div class="chips" data-topics></div>
+        </div>
       </section>
 
       <!-- INK: freehand handwriting kept as ink -->
@@ -125,27 +134,58 @@
             <canvas id="liveCanvas"></canvas>
           </div>
         </div>
+        <div class="mind-strip">
+          <div class="mind-head">
+            <span>What was on my mind? <span class="muted">Check what you wrote about.</span></span>
+            <button class="text-btn small" data-edit-topics>Edit topics</button>
+          </div>
+          <div class="chips" data-topics></div>
+        </div>
       </section>
 
-      <!-- MIND & TASKS -->
-      <section class="view" id="view-day">
-        <div class="day-columns">
-          <div class="card">
-            <h2>What was on my mind?</h2>
-            <p class="muted small">Tap anything that took up space in your head today.</p>
-            <div class="chips" id="topicChips"></div>
-            <button class="text-btn" id="editTopicsInline">Edit topics</button>
-          </div>
-          <div class="card">
+      <!-- TASKS: cross things off -->
+      <section class="view scroll-view" id="view-tasks">
+        <div class="card tasks-card">
+          <div class="tasks-head">
             <h2>Tasks</h2>
-            <ul class="tasks" id="taskList"></ul>
-            <form class="add-task" id="addTaskForm">
-              <input id="newTask" type="text" placeholder="Add a task" autocomplete="off" enterkeyhint="done">
-              <button type="submit" class="pill-btn">Add</button>
-            </form>
-            <button class="text-btn" id="moveUnfinished" hidden></button>
+            <span class="muted small" id="taskProgress"></span>
           </div>
+          <ul class="tasks" id="taskList"></ul>
+          <form class="add-task" id="addTaskForm">
+            <input id="newTask" type="text" placeholder="Add a task" autocomplete="off" enterkeyhint="done">
+            <button type="submit" class="pill-btn">Add</button>
+          </form>
+          <button class="text-btn" id="moveUnfinished" hidden></button>
         </div>
+      </section>
+
+      <!-- CALENDAR: upkeep days, appointments, life events -->
+      <section class="view scroll-view" id="view-calendar">
+        <div class="cal-toolbar">
+          <button class="icon-btn" id="calPrevMonth" aria-label="Previous month">‹</button>
+          <button class="pill-btn ghost" id="calTodayBtn">Today</button>
+          <button class="icon-btn" id="calNextMonth" aria-label="Next month">›</button>
+          <h2 id="calMainTitle"></h2>
+          <span class="spacer"></span>
+          <button class="pill-btn ghost" id="calTypesBtn">Types</button>
+          <button class="pill-btn" id="calAddBtn">+ Add</button>
+        </div>
+        <div class="cal-layout">
+          <div class="month-grid" id="monthGrid"></div>
+          <aside class="cal-side">
+            <div class="card" id="calDayPanel"></div>
+            <div class="card" id="calUpcoming"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- JOURNALS: read back past entries -->
+      <section class="view scroll-view" id="view-journals">
+        <div class="journals-head">
+          <input type="search" id="journalSearch" placeholder="Search your journals (words, topics, dates)" autocomplete="off">
+          <span class="muted small" id="journalCount"></span>
+        </div>
+        <div id="journalList"></div>
       </section>
 
       <footer class="statusbar">
@@ -216,9 +256,69 @@
     </form>
   </dialog>
 
+  <!-- Calendar: pick what to add -->
+  <dialog id="kindPicker">
+    <form method="dialog" class="dialog-body">
+      <h2 id="kindPickerTitle">Add</h2>
+      <div class="kind-grid" id="kindPickerList"></div>
+      <div class="dialog-actions wrap">
+        <button type="button" class="text-btn" id="manageKindsBtn">+ Make your own type</button>
+        <span class="spacer"></span>
+        <button class="pill-btn ghost" value="close">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Calendar: add / edit an item -->
+  <dialog id="eventDialog">
+    <form method="dialog" class="dialog-body" autocomplete="off">
+      <h2 id="eventDialogTitle">New</h2>
+      <label class="field">Type<select id="evKind"></select></label>
+      <label class="field">Title (optional)<input id="evTitle" type="text" maxlength="120"></label>
+      <div class="field-row">
+        <label class="field">Date<input type="date" id="evDate" required></label>
+        <label class="field">Time (optional)<input type="time" id="evTime"></label>
+      </div>
+      <label class="field">Repeats<select id="evRepeat"></select></label>
+      <label class="field" id="evUntilWrap">Repeat until (optional)<input type="date" id="evUntil"></label>
+      <p class="small muted" id="evRepeatNote" hidden>Changes here apply to every repeat.</p>
+      <label class="field">Notes<textarea id="evNotes" rows="3" placeholder="Who, where, what to bring…"></textarea></label>
+      <p class="small error-text" id="evMsg"></p>
+      <div class="dialog-actions wrap">
+        <button type="button" class="pill-btn" id="evSave">Save</button>
+        <button type="button" class="pill-btn ghost danger" id="evDeleteOne" hidden>Delete this day only</button>
+        <button type="button" class="pill-btn ghost danger" id="evDelete">Delete</button>
+        <span class="spacer"></span>
+        <button class="pill-btn ghost" value="close">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Calendar: manage types -->
+  <dialog id="kindsDialog">
+    <form method="dialog" class="dialog-body" autocomplete="off">
+      <h2>Calendar types</h2>
+      <p class="muted small">Rename, recolor, or change the emoji. Removing a type hides it from the + menu. Items already on your calendar keep it.</p>
+      <ul id="kindEditList" class="edit-list kind-edit"></ul>
+      <div class="add-task">
+        <input id="newKindIcon" class="kind-icon-input" type="text" maxlength="8" placeholder="⭐" aria-label="Emoji">
+        <input id="newKindName" type="text" placeholder="New type, e.g. Wax day" aria-label="New type name">
+        <button type="button" class="pill-btn" id="addKindBtn">Add</button>
+      </div>
+      <div id="kindArchivedWrap">
+        <h3>Removed types</h3>
+        <ul id="kindArchived" class="edit-list"></ul>
+      </div>
+      <div class="dialog-actions"><button class="pill-btn" value="close">Done</button></div>
+    </form>
+  </dialog>
+
+  <script src="util.js"></script>
   <script src="db.js"></script>
   <script src="lock.js"></script>
   <script src="ink.js"></script>
+  <script src="calendar.js"></script>
+  <script src="journals.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
