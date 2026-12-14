@@ -247,3 +247,29 @@ dialog::backdrop { background: rgba(0,0,0,0.3); }
 .edit-list input { flex: 1; min-width: 0; border: 0; background: none; padding: 8px 4px; outline: none; }
 .edit-list .label { flex: 1; padding: 8px 4px; }
 .danger { color: var(--danger) !important; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.field input, .field select {
+  border: 1px solid var(--border); background: var(--paper); color: var(--text); border-radius: 12px;
+  padding: 10px 12px; font-size: 17px; font-weight: 400; outline: none;
+}
+.field input:focus, .field select:focus { border-color: var(--accent); }
+
+/* ---------- Lock screen ---------- */
+body.locked #app { visibility: hidden; }
+#lockScreen {
+  position: fixed; inset: 0; z-index: 100; background: var(--bg);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.lock-card {
+  width: min(360px, 100%); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
+}
+.lock-card img { border-radius: 18px; }
+.lock-card h1 { margin: 0; color: var(--accent); }
+.lock-card p { margin: 0; }
+.lock-card input {
+  width: 100%; text-align: center; font-size: 22px; letter-spacing: 4px; padding: 12px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--paper); outline: none;
+}
+.lock-card input:focus { border-color: var(--accent); }
+.lock-card .pill-btn { width: 100%; justify-content: center; }
+#lockMsg { color: var(--danger); font-weight: 600; min-height: 1em; }

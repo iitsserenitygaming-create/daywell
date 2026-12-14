@@ -507,6 +507,8 @@
         ...settings.map(v => ({ store: 'settings', value: v })),
       ]);
       state.pages.clear();
+      await Lock.load();
+      refreshLockUi();
       await loadTopics();
       await buildIndex();
       await goTo(state.id);
@@ -514,6 +516,136 @@
     } catch (err) {
       msg.textContent = '⚠︎ Import failed: ' + (err && err.message ? err.message : err);
     }
+  }
+
+  // ---------- passcode lock ----------
+  let hiddenAt = null;
+  let failedTries = 0;
+  let lockedUntil = 0;
+
+  function showLockScreen() {
+    flushAll();
+    document.querySelectorAll('dialog[open]').forEach(d => d.close());
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    openSidebar(false);
+    document.body.classList.add('locked');
+    $('#lockScreen').hidden = false;
+    $('#lockInput').value = '';
+    $('#lockMsg').textContent = '';
+    const hint = Lock.hint();
+    $('#lockHint').textContent = hint ? 'Hint: ' + hint : '';
+    $('#forgotText').hidden = true;
+  }
+
+  function hideLockScreen() {
+    $('#lockScreen').hidden = true;
+    document.body.classList.remove('locked');
+    if (state.tab === 'ink') pad.resize(true);
+  }
+
+  async function tryUnlock(e) {
+    e.preventDefault();
+    const msg = $('#lockMsg');
+    const wait = Math.ceil((lockedUntil - Date.now()) / 1000);
+    if (wait > 0) { msg.textContent = `Too many tries. Wait ${wait} seconds.`; return; }
+    const input = $('#lockInput');
+    const btn = $('#unlockBtn');
+    btn.disabled = true;
+    try {
+      if (await Lock.verify(input.value)) {
+        failedTries = 0;
+        hideLockScreen();
+      } else {
+        failedTries++;
+        input.value = '';
+        if (failedTries >= 5) {
+          lockedUntil = Date.now() + 30000;
+          failedTries = 0;
+          msg.textContent = 'Too many tries. Wait 30 seconds.';
+        } else {
+          msg.textContent = 'That’s not it. Try again.';
+        }
+      }
+    } catch (err) {
+      msg.textContent = 'Couldn’t check the passcode: ' + (err && err.message ? err.message : err);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function refreshLockUi() {
+    const on = Lock.enabled();
+    $('#lockNow').hidden = !on;
+    $('#curWrap').hidden = !on;
+    $('#disableLockBtn').hidden = !on;
+    $('#saveLockBtn').textContent = on ? 'Change passcode' : 'Turn on lock';
+    $('#newLabel').textContent = on ? 'New passcode (leave blank to keep it)' : 'New passcode (at least 4 characters)';
+  }
+
+  function openLockSettings() {
+    openSidebar(false);
+    for (const id of ['#curPass', '#newPass', '#newPass2']) $(id).value = '';
+    $('#passHint').value = Lock.hint();
+    $('#autoLock').value = String(Lock.autoLockMinutes());
+    $('#lockSettingsMsg').textContent = Lock.supported() ? '' : '⚠︎ Open Daywell from its https address to use the lock.';
+    refreshLockUi();
+    $('#lockDialog').showModal();
+  }
+
+  async function saveLockSettings() {
+    const msg = $('#lockSettingsMsg');
+    const cur = $('#curPass').value;
+    const next = $('#newPass').value;
+    const next2 = $('#newPass2').value;
+    const hint = $('#passHint').value.trim();
+    const minutes = Number($('#autoLock').value);
+    try {
+      if (Lock.enabled()) {
+        if (!(await Lock.verify(cur))) { msg.textContent = '⚠︎ Current passcode is wrong.'; return; }
+        if (!next && !next2) {
+          // Keep the passcode; only update the hint / auto-lock.
+          await Lock.set(cur, hint, minutes);
+          msg.textContent = '✓ Saved.';
+          return;
+        }
+      }
+      if (next.length < 4) { msg.textContent = '⚠︎ Use at least 4 characters.'; return; }
+      if (next !== next2) { msg.textContent = '⚠︎ The two passcodes don’t match.'; return; }
+      if (hint && next && hint.toLowerCase().includes(next.toLowerCase())) { msg.textContent = '⚠︎ The hint shouldn’t contain the passcode.'; return; }
+      await Lock.set(next, hint, minutes);
+      for (const id of ['#curPass', '#newPass', '#newPass2']) $(id).value = '';
+      refreshLockUi();
+      msg.textContent = '✓ Lock is on. Daywell will ask for this passcode.';
+    } catch (err) {
+      msg.textContent = '⚠︎ ' + (err && err.message ? err.message : err);
+    }
+  }
+
+  async function disableLock() {
+    const msg = $('#lockSettingsMsg');
+    try {
+      if (!(await Lock.verify($('#curPass').value))) { msg.textContent = '⚠︎ Enter your current passcode to turn the lock off.'; return; }
+      if (!confirm('Turn off the passcode lock?')) return;
+      await Lock.disable();
+      $('#curPass').value = '';
+      refreshLockUi();
+      msg.textContent = 'Lock is off.';
+    } catch (err) {
+      msg.textContent = '⚠︎ ' + (err && err.message ? err.message : err);
+    }
+  }
+
+  function onVisibilityForLock() {
+    if (!Lock.enabled()) return;
+    const minutes = Lock.autoLockMinutes();
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
+      // "Immediately" also hides your page from the app-switcher preview.
+      if (minutes === 0) showLockScreen();
+    } else if (hiddenAt && minutes > 0 && Date.now() - hiddenAt >= minutes * 60000) {
+      showLockScreen();
+    }
+    if (document.visibilityState === 'visible') hiddenAt = null;
   }
 
   // ---------- ink setup ----------
@@ -642,6 +774,20 @@
       e.target.value = '';
     });
 
+    $('#lockForm').addEventListener('submit', tryUnlock);
+    $('#forgotBtn').addEventListener('click', () => { $('#forgotText').hidden = false; });
+    $('#openLock').addEventListener('click', openLockSettings);
+    $('#lockNow').addEventListener('click', showLockScreen);
+    $('#saveLockBtn').addEventListener('click', saveLockSettings);
+    $('#disableLockBtn').addEventListener('click', disableLock);
+    $('#autoLock').addEventListener('change', async () => {
+      try {
+        await Lock.setAutoLock(Number($('#autoLock').value));
+        $('#lockSettingsMsg').textContent = '✓ Auto-lock updated.';
+      } catch (err) { $('#lockSettingsMsg').textContent = '⚠︎ ' + (err && err.message ? err.message : err); }
+    });
+    document.addEventListener('visibilitychange', onVisibilityForLock);
+
     // Save immediately whenever the app is hidden, switched away from, or closed.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
     window.addEventListener('pagehide', () => { flushAll(); });
@@ -668,6 +814,15 @@
     setupInkbar();
     wire();
     updateNet();
+    // Decide on the lock BEFORE anything becomes visible (body starts with class "locked").
+    try {
+      await Lock.load();
+    } catch (err) {
+      console.warn('Could not read lock settings', err);
+    }
+    if (Lock.enabled()) showLockScreen();
+    else document.body.classList.remove('locked');
+    refreshLockUi();
     try {
       await loadTopics();
       await buildIndex();

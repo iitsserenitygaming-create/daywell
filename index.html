@@ -15,7 +15,22 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="locked">
+  <!-- Passcode lock screen (shown only if you turn the lock on) -->
+  <div id="lockScreen" hidden>
+    <form id="lockForm" class="lock-card" autocomplete="off">
+      <img src="icons/icon-192.png" alt="" width="72" height="72">
+      <h1>Daywell</h1>
+      <p class="muted">Enter your passcode</p>
+      <input id="lockInput" type="password" autocomplete="current-password" aria-label="Passcode">
+      <button class="pill-btn" type="submit" id="unlockBtn">Unlock</button>
+      <p id="lockMsg" class="small"></p>
+      <p id="lockHint" class="small muted"></p>
+      <button type="button" class="text-btn small" id="forgotBtn">Forgot it?</button>
+      <p id="forgotText" class="small muted" hidden>Daywell can’t recover your passcode. The passcode is never saved, only a scrambled check of it. The only way to start over is to erase Daywell’s data on this iPad (Settings › Apps › Safari › Advanced › Website Data), which deletes every page. That’s why exported backups matter.</p>
+    </form>
+  </div>
+
   <div id="app">
     <!-- Sidebar: Today, calendar, recent pages, settings -->
     <aside id="sidebar" aria-label="Navigation">
@@ -43,6 +58,8 @@
       <div class="sidebar-foot">
         <button class="text-btn" id="openTopics">Edit topics</button>
         <button class="text-btn" id="openBackup">Backup &amp; storage</button>
+        <button class="text-btn" id="openLock">Passcode lock</button>
+        <button class="text-btn" id="lockNow" hidden>🔒 Lock now</button>
       </div>
     </aside>
     <div id="backdrop"></div>
@@ -172,7 +189,35 @@
     </form>
   </dialog>
 
+  <!-- Passcode lock settings -->
+  <dialog id="lockDialog">
+    <form method="dialog" class="dialog-body" autocomplete="off">
+      <h2>Passcode lock</h2>
+      <p class="small muted" id="lockIntro">Daywell will ask for a passcode when you open it. Your pages exist only on this iPad, so nobody can read them from the website. This lock keeps out anyone who picks up your iPad. A forgotten passcode can’t be recovered, so choose one you’ll remember.</p>
+      <label class="field" id="curWrap">Current passcode<input type="password" id="curPass" autocomplete="current-password"></label>
+      <label class="field"><span id="newLabel">New passcode (at least 4 characters)</span><input type="password" id="newPass" autocomplete="new-password"></label>
+      <label class="field">Type it again<input type="password" id="newPass2" autocomplete="new-password"></label>
+      <label class="field">Hint (optional, shown on the lock screen)<input type="text" id="passHint" maxlength="80"></label>
+      <label class="field">Lock again after leaving Daywell
+        <select id="autoLock">
+          <option value="0">Immediately</option>
+          <option value="1">After 1 minute</option>
+          <option value="5">After 5 minutes</option>
+          <option value="15">After 15 minutes</option>
+          <option value="-1">Only when I tap Lock now</option>
+        </select>
+      </label>
+      <p class="small" id="lockSettingsMsg"></p>
+      <div class="dialog-actions wrap">
+        <button type="button" class="pill-btn" id="saveLockBtn">Turn on lock</button>
+        <button type="button" class="pill-btn ghost danger" id="disableLockBtn">Turn off lock</button>
+        <button class="pill-btn ghost" value="close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="db.js"></script>
+  <script src="lock.js"></script>
   <script src="ink.js"></script>
   <script src="app.js"></script>
 </body>

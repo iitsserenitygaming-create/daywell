@@ -3,12 +3,13 @@
  * Your journal data is NOT here — it lives in IndexedDB on the device.
  * When you change any app file, bump VERSION so iPads pick up the update.
  */
-const VERSION = 'daywell-v1';
+const VERSION = 'daywell-v2';
 const ASSETS = [
   './',
   'index.html',
   'styles.css',
   'db.js',
+  'lock.js',
   'ink.js',
   'app.js',
   'manifest.webmanifest',
