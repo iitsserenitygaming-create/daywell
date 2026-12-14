@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Daywell">
+  <meta name="theme-color" content="#f7f1e8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1d1916" media="(prefers-color-scheme: dark)">
+  <title>Daywell</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Sidebar: Today, calendar, recent pages, settings -->
+    <aside id="sidebar" aria-label="Navigation">
+      <div class="sidebar-head">
+        <span class="brand">Daywell</span>
+        <button class="icon-btn only-narrow" id="closeSidebar" aria-label="Close menu">✕</button>
+      </div>
+
+      <button class="today-link" id="sideToday">☀︎ Today</button>
+
+      <section class="calendar" aria-label="Calendar">
+        <div class="cal-head">
+          <button class="icon-btn" id="calPrev" aria-label="Previous month">‹</button>
+          <span id="calTitle"></span>
+          <button class="icon-btn" id="calNext" aria-label="Next month">›</button>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+      </section>
+
+      <section class="recent">
+        <h3>Recent pages</h3>
+        <ul id="recentList"></ul>
+      </section>
+
+      <div class="sidebar-foot">
+        <button class="text-btn" id="openTopics">Edit topics</button>
+        <button class="text-btn" id="openBackup">Backup &amp; storage</button>
+      </div>
+    </aside>
+    <div id="backdrop"></div>
+
+    <main>
+      <header class="topbar">
+        <button class="icon-btn" id="menuBtn" aria-label="Menu">☰</button>
+        <button class="icon-btn" id="prevDay" aria-label="Previous day">‹</button>
+        <div class="day-title">
+          <h1 id="dayTitle"></h1>
+          <span id="todayBadge" class="badge">Today</span>
+        </div>
+        <button class="icon-btn" id="nextDay" aria-label="Next day">›</button>
+        <button class="pill-btn" id="todayBtn" hidden>Today</button>
+      </header>
+
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="write">Write</button>
+        <button role="tab" data-tab="ink">Ink</button>
+        <button role="tab" data-tab="day">Mind &amp; Tasks</button>
+      </nav>
+
+      <!-- WRITE: Apple Pencil Scribble turns handwriting into text -->
+      <section class="view" id="view-write">
+        <div class="hint" id="scribbleHint">
+          <span>✍︎ Write with Apple Pencil right on the page and your iPad turns it into text. (If it doesn't, turn on Settings › Apple Pencil › Scribble.)</span>
+          <button class="text-btn" id="dismissHint">Got it</button>
+        </div>
+        <textarea id="journalText" class="paper-text" spellcheck="true"
+          placeholder="Write here with your Apple Pencil…"></textarea>
+      </section>
+
+      <!-- INK: freehand handwriting kept as ink -->
+      <section class="view" id="view-ink">
+        <div class="inkbar">
+          <div class="group" id="toolGroup">
+            <button data-tool="pen" class="tool">Pen</button>
+            <button data-tool="highlighter" class="tool">Marker</button>
+            <button data-tool="eraser" class="tool">Eraser</button>
+          </div>
+          <div class="group" id="colorGroup"></div>
+          <div class="group" id="sizeGroup">
+            <button data-size="2" aria-label="Thin"><i style="width:4px;height:4px"></i></button>
+            <button data-size="3.5" aria-label="Medium"><i style="width:7px;height:7px"></i></button>
+            <button data-size="6" aria-label="Thick"><i style="width:11px;height:11px"></i></button>
+          </div>
+          <div class="group">
+            <button id="undoBtn" aria-label="Undo">↶</button>
+            <button id="redoBtn" aria-label="Redo">↷</button>
+          </div>
+          <div class="group">
+            <select id="paperSelect" aria-label="Paper">
+              <option value="lined">Lined</option>
+              <option value="dotted">Dotted</option>
+              <option value="blank">Blank</option>
+            </select>
+            <label class="toggle"><input type="checkbox" id="fingerToggle"> Finger</label>
+          </div>
+        </div>
+        <div id="inkScroller">
+          <div id="inkStage" class="paper-lined">
+            <canvas id="inkCanvas"></canvas>
+            <canvas id="liveCanvas"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- MIND & TASKS -->
+      <section class="view" id="view-day">
+        <div class="day-columns">
+          <div class="card">
+            <h2>What was on my mind?</h2>
+            <p class="muted small">Tap anything that took up space in your head today.</p>
+            <div class="chips" id="topicChips"></div>
+            <button class="text-btn" id="editTopicsInline">Edit topics</button>
+          </div>
+          <div class="card">
+            <h2>Tasks</h2>
+            <ul class="tasks" id="taskList"></ul>
+            <form class="add-task" id="addTaskForm">
+              <input id="newTask" type="text" placeholder="Add a task" autocomplete="off" enterkeyhint="done">
+              <button type="submit" class="pill-btn">Add</button>
+            </form>
+            <button class="text-btn" id="moveUnfinished" hidden></button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="statusbar">
+        <span id="saveStatus">Ready</span>
+        <span id="netStatus"></span>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Topics editor -->
+  <dialog id="topicsDialog">
+    <form method="dialog" class="dialog-body">
+      <h2>Your topics</h2>
+      <p class="muted small">Removing a topic hides it from your checklist. Days where you already checked it keep that history.</p>
+      <ul id="topicEditList" class="edit-list"></ul>
+      <div class="add-task">
+        <input id="newTopic" type="text" placeholder="New topic" autocomplete="off">
+        <button type="button" class="pill-btn" id="addTopicBtn">Add</button>
+      </div>
+      <div id="archivedWrap">
+        <h3>Removed topics</h3>
+        <ul id="archivedList" class="edit-list"></ul>
+      </div>
+      <div class="dialog-actions"><button class="pill-btn" value="close">Done</button></div>
+    </form>
+  </dialog>
+
+  <!-- Backup & storage -->
+  <dialog id="backupDialog">
+    <form method="dialog" class="dialog-body">
+      <h2>Backup &amp; storage</h2>
+      <p class="small">Everything lives only on this iPad, in this app's storage. Nothing is sent anywhere.</p>
+      <ul class="small" id="storageInfo"></ul>
+      <p class="small muted">Safari can clear website data you haven't used in a long time, or if you clear your browsing data. Export a backup now and then and keep it in Files or iCloud Drive.</p>
+      <div class="dialog-actions wrap">
+        <button type="button" class="pill-btn" id="exportBtn">Export backup</button>
+        <label class="pill-btn ghost">Import backup<input type="file" id="importInput" accept=".json,application/json" hidden></label>
+        <button class="pill-btn ghost" value="close">Close</button>
+      </div>
+      <p class="small" id="backupMsg"></p>
+    </form>
+  </dialog>
+
+  <script src="db.js"></script>
+  <script src="ink.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

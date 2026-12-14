@@ -1,0 +1,683 @@
+/* Daywell — milestone 1: Today, dated pages, Scribble writing, Pencil ink,
+ * "What was on my mind?" topics, and daily tasks. Works offline. */
+(() => {
+  'use strict';
+
+  const $ = (sel) => document.querySelector(sel);
+  const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
+  const SCHEMA = 1;
+  const uid = () => (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+  // ---------- dates (stable IDs: local "YYYY-MM-DD") ----------
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const idOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const dateOf = (id) => { const [y, m, d] = id.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (id, n) => { const d = dateOf(id); d.setDate(d.getDate() + n); return idOf(d); };
+  const todayId = () => idOf(new Date());
+  const isDayId = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const longDate = (id) => dateOf(id).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const shortDate = (id) => dateOf(id).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+
+  // ---------- state ----------
+  const state = {
+    id: todayId(),
+    day: null,            // current day record
+    loadFailed: false,    // if a load fails we refuse to save (never overwrite with blanks)
+    topics: [],           // [{id, name, archived}]
+    pages: new Map(),     // id -> { ink: bool, content: bool, preview: string }
+    calMonth: null,       // Date (first of month) shown in sidebar calendar
+    tab: localStorage.getItem('daywell.tab') || 'write',
+  };
+
+  function emptyDay(id) {
+    return { id, schema: SCHEMA, text: '', checkedTopics: [], tasks: [], updatedAt: null };
+  }
+
+  // Tolerant of older / partial records (migration-friendly).
+  function normalizeDay(rec, id) {
+    const d = emptyDay(id);
+    if (!rec || typeof rec !== 'object') return d;
+    d.text = typeof rec.text === 'string' ? rec.text : '';
+    d.checkedTopics = Array.isArray(rec.checkedTopics) ? rec.checkedTopics.filter(x => typeof x === 'string') : [];
+    d.tasks = Array.isArray(rec.tasks)
+      ? rec.tasks.filter(t => t && typeof t === 'object').map(t => ({
+          id: typeof t.id === 'string' ? t.id : uid(),
+          title: typeof t.title === 'string' ? t.title : '',
+          done: !!t.done,
+        }))
+      : [];
+    d.updatedAt = rec.updatedAt || null;
+    return d;
+  }
+
+  const dayHasContent = (d) => !!(d && (d.text.trim() || d.checkedTopics.length || d.tasks.length));
+
+  // ---------- status ----------
+  function setStatus(kind, detail) {
+    const el = $('#saveStatus');
+    el.classList.toggle('error', kind === 'error');
+    if (kind === 'saving') el.textContent = 'Saving…';
+    else if (kind === 'saved') el.textContent = 'Saved on this iPad';
+    else if (kind === 'error') el.textContent = '⚠︎ Not saved: ' + (detail && detail.message ? detail.message : detail || 'storage error') + ' — keep this page open and export a backup.';
+    else el.textContent = detail || '';
+  }
+  function updateNet() {
+    $('#netStatus').textContent = navigator.onLine ? '' : 'Offline — everything still saves on this iPad';
+  }
+
+  // ---------- saving (debounced, flushed on day change / app hide) ----------
+  let dayTimer = null, dayDirty = false;
+  let inkTimer = null, inkDirty = false, inkId = null;
+
+  function markDayDirty() {
+    if (state.loadFailed) return;
+    dayDirty = true;
+    setStatus('saving');
+    clearTimeout(dayTimer);
+    dayTimer = setTimeout(saveDay, 400);
+  }
+
+  async function saveDay() {
+    clearTimeout(dayTimer);
+    if (!dayDirty || state.loadFailed || !state.day) return;
+    dayDirty = false;
+    const rec = {
+      ...state.day,
+      checkedTopics: state.day.checkedTopics.slice(),
+      tasks: state.day.tasks.map(t => ({ ...t })),
+      schema: SCHEMA,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      await DB.put('days', rec);
+      noteContent(rec.id, { content: dayHasContent(rec), preview: previewOf(rec) });
+      setStatus('saved');
+    } catch (err) {
+      dayDirty = true;
+      setStatus('error', err);
+    }
+  }
+
+  function markInkDirty() {
+    if (state.loadFailed) return;
+    inkDirty = true;
+    setStatus('saving');
+    clearTimeout(inkTimer);
+    inkTimer = setTimeout(saveInk, 500);
+  }
+
+  async function saveInk() {
+    clearTimeout(inkTimer);
+    if (!inkDirty || state.loadFailed || !inkId) return;
+    inkDirty = false;
+    const id = inkId;
+    const strokes = pad.strokes; // arrays are replaced, never mutated, so this snapshot is safe
+    try {
+      if (strokes.length) {
+        await DB.put('ink', { id, schema: SCHEMA, strokes, updatedAt: new Date().toISOString() });
+      } else {
+        await DB.remove('ink', id); // you erased everything on this page
+      }
+      noteContent(id, { ink: strokes.length > 0 });
+      setStatus('saved');
+    } catch (err) {
+      inkDirty = true;
+      setStatus('error', err);
+    }
+  }
+
+  async function flushAll() {
+    await Promise.all([saveDay(), saveInk()]);
+  }
+
+  // ---------- page index (for calendar dots + recent list) ----------
+  function previewOf(rec) {
+    const firstLine = (rec.text || '').split('\n').find(l => l.trim());
+    if (firstLine) return firstLine.trim().slice(0, 80);
+    if (rec.tasks && rec.tasks.length) return `${rec.tasks.length} task${rec.tasks.length === 1 ? '' : 's'}`;
+    if (rec.checkedTopics && rec.checkedTopics.length) return 'Topics checked';
+    return '';
+  }
+
+  function noteContent(id, patch) {
+    const cur = state.pages.get(id) || { ink: false, content: false, preview: '' };
+    const next = { ...cur, ...patch };
+    if (next.ink || next.content) state.pages.set(id, next);
+    else state.pages.delete(id);
+    renderCalendar();
+    renderRecent();
+  }
+
+  async function buildIndex() {
+    const [days, inkKeys] = await Promise.all([DB.all('days'), DB.keys('ink')]);
+    for (const raw of days) {
+      if (!isDayId(raw.id)) continue;
+      const d = normalizeDay(raw, raw.id);
+      if (dayHasContent(d)) state.pages.set(d.id, { ink: false, content: true, preview: previewOf(d) });
+    }
+    for (const id of inkKeys) {
+      if (!isDayId(id)) continue;
+      const cur = state.pages.get(id) || { ink: false, content: false, preview: '' };
+      state.pages.set(id, { ...cur, ink: true });
+    }
+  }
+
+  // ---------- topics ----------
+  async function loadTopics() {
+    const rec = await DB.get('settings', 'topics');
+    if (rec && Array.isArray(rec.list)) {
+      state.topics = rec.list
+        .filter(t => t && typeof t.id === 'string')
+        .map(t => ({ id: t.id, name: typeof t.name === 'string' ? t.name : '', archived: !!t.archived }));
+    } else {
+      state.topics = DEFAULT_TOPICS.map(name => ({ id: uid(), name, archived: false }));
+      await saveTopics();
+    }
+  }
+  async function saveTopics() {
+    try {
+      await DB.put('settings', { key: 'topics', schema: SCHEMA, list: state.topics });
+    } catch (err) { setStatus('error', err); }
+  }
+  const topicName = (t) => (t.name.trim() || 'Untitled');
+
+  // ---------- navigation ----------
+  let navToken = 0;
+  async function goTo(id) {
+    const token = ++navToken;
+    await flushAll();
+    if (token !== navToken) return; // a newer navigation started
+    state.id = id;
+    try {
+      const [rec, ink] = await Promise.all([DB.get('days', id), DB.get('ink', id)]);
+      if (token !== navToken) return;
+      state.day = normalizeDay(rec, id);
+      state.loadFailed = false;
+      inkId = id;
+      pad.load(ink && Array.isArray(ink.strokes) ? ink.strokes : []);
+    } catch (err) {
+      state.loadFailed = true;
+      state.day = emptyDay(id);
+      inkId = null;
+      pad.load([]);
+      setStatus('error', 'couldn’t open this page (' + (err && err.message ? err.message : err) + '). Editing is paused so nothing gets overwritten. Try reopening the app.');
+    }
+    const cal = dateOf(id);
+    state.calMonth = new Date(cal.getFullYear(), cal.getMonth(), 1);
+    renderAll();
+  }
+
+  function setTab(tab) {
+    if (!['write', 'ink', 'day'].includes(tab)) tab = 'write';
+    state.tab = tab;
+    localStorage.setItem('daywell.tab', tab);
+    document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
+    if (tab === 'ink') pad.resize(true);
+  }
+
+  function openSidebar(open) { document.body.classList.toggle('sidebar-open', open); }
+
+  // ---------- rendering ----------
+  function renderAll() {
+    renderHeader();
+    renderWrite();
+    renderTopics();
+    renderTasks();
+    renderCalendar();
+    renderRecent();
+  }
+
+  function renderHeader() {
+    $('#dayTitle').textContent = longDate(state.id);
+    $('#todayBadge').hidden = state.id !== todayId();
+    $('#todayBtn').hidden = state.id === todayId();
+  }
+
+  function renderWrite() {
+    const ta = $('#journalText');
+    ta.value = state.day.text;
+    ta.scrollTop = 0;
+    ta.disabled = state.loadFailed;
+  }
+
+  function el(tag, props = {}, children = []) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') n.className = v;
+      else if (k === 'text') n.textContent = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (v === true) n.setAttribute(k, '');
+      else if (v !== false && v != null) n.setAttribute(k, v);
+    }
+    for (const c of [].concat(children)) if (c) n.append(c);
+    return n;
+  }
+
+  function renderTopics() {
+    const wrap = $('#topicChips');
+    wrap.replaceChildren();
+    const active = state.topics.filter(t => !t.archived);
+    if (!active.length) {
+      wrap.append(el('p', { class: 'muted small', text: 'No topics yet — tap “Edit topics” to add some.' }));
+    }
+    for (const t of active) {
+      const on = state.day.checkedTopics.includes(t.id);
+      wrap.append(el('button', {
+        class: 'chip', 'aria-pressed': String(on), text: topicName(t),
+        onclick: () => {
+          if (state.loadFailed) return;
+          const list = state.day.checkedTopics;
+          const i = list.indexOf(t.id);
+          if (i >= 0) list.splice(i, 1); else list.push(t.id);
+          markDayDirty();
+          renderTopics();
+        },
+      }));
+    }
+  }
+
+  function renderTasks() {
+    const list = $('#taskList');
+    list.replaceChildren();
+    const tasks = state.day.tasks;
+    if (!tasks.length) list.append(el('li', { class: 'empty', text: 'No tasks for this day yet.' }));
+    tasks.forEach((t, i) => {
+      const li = el('li', { class: t.done ? 'done' : '' });
+      const cb = el('input', { type: 'checkbox', 'aria-label': 'Done' });
+      cb.checked = t.done;
+      cb.addEventListener('change', () => { t.done = cb.checked; li.classList.toggle('done', t.done); markDayDirty(); updateMoveButton(); });
+      const input = el('input', { type: 'text', 'aria-label': 'Task', enterkeyhint: 'done' });
+      input.value = t.title;
+      input.addEventListener('input', () => { t.title = input.value; markDayDirty(); });
+      const up = el('button', { class: 'mini', 'aria-label': 'Move up', text: '↑', disabled: i === 0,
+        onclick: () => { swap(i, i - 1); } });
+      const down = el('button', { class: 'mini', 'aria-label': 'Move down', text: '↓', disabled: i === tasks.length - 1,
+        onclick: () => { swap(i, i + 1); } });
+      const del = el('button', { class: 'mini danger', 'aria-label': 'Delete task', text: '✕',
+        onclick: () => {
+          if (t.title.trim() && !confirm(`Delete “${t.title.trim()}”?`)) return;
+          tasks.splice(i, 1); markDayDirty(); renderTasks();
+        } });
+      li.append(cb, input, up, down, del);
+      list.append(li);
+    });
+    updateMoveButton();
+
+    function swap(a, b) {
+      if (b < 0 || b >= tasks.length) return;
+      [tasks[a], tasks[b]] = [tasks[b], tasks[a]];
+      markDayDirty();
+      renderTasks();
+    }
+  }
+
+  function updateMoveButton() {
+    const n = state.day.tasks.filter(t => !t.done).length;
+    const btn = $('#moveUnfinished');
+    btn.hidden = n === 0 || state.loadFailed;
+    btn.textContent = `Move ${n} unfinished task${n === 1 ? '' : 's'} to the next day…`;
+  }
+
+  async function moveUnfinished() {
+    const fromId = state.id;
+    const toId = addDays(fromId, 1);
+    const moving = state.day.tasks.filter(t => !t.done);
+    if (!moving.length) return;
+    if (!confirm(`Move ${moving.length} unfinished task${moving.length === 1 ? '' : 's'} to ${shortDate(toId)}? They'll be removed from this day.`)) return;
+    try {
+      // Add to the next day FIRST, then remove here — so a crash can't lose tasks.
+      const target = normalizeDay(await DB.get('days', toId), toId);
+      target.tasks.push(...moving.map(t => ({ id: uid(), title: t.title, done: false })));
+      target.updatedAt = new Date().toISOString();
+      await DB.put('days', target);
+      noteContent(toId, { content: true, preview: previewOf(target) });
+      state.day.tasks = state.day.tasks.filter(t => t.done);
+      dayDirty = true;
+      await saveDay();
+      renderTasks();
+    } catch (err) {
+      setStatus('error', err);
+    }
+  }
+
+  function renderCalendar() {
+    if (!state.calMonth) return;
+    const m = state.calMonth;
+    $('#calTitle').textContent = m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const grid = $('#calGrid');
+    grid.replaceChildren();
+    const base = new Date(2023, 0, 1); // a Sunday
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(base); d.setDate(base.getDate() + i);
+      grid.append(el('div', { class: 'dow', text: d.toLocaleDateString(undefined, { weekday: 'narrow' }) }));
+    }
+    const start = new Date(m); start.setDate(1 - m.getDay());
+    const today = todayId();
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + i);
+      const id = idOf(d);
+      const cls = [
+        d.getMonth() !== m.getMonth() ? 'other' : '',
+        id === today ? 'today' : '',
+        id === state.id ? 'selected' : '',
+        state.pages.has(id) ? 'has' : '',
+      ].join(' ');
+      grid.append(el('button', {
+        class: cls, text: String(d.getDate()), 'aria-label': longDate(id),
+        onclick: () => { openSidebar(false); goTo(id); },
+      }));
+    }
+  }
+
+  function renderRecent() {
+    const ul = $('#recentList');
+    ul.replaceChildren();
+    const ids = [...state.pages.keys()].sort().reverse().slice(0, 30);
+    if (!ids.length) {
+      ul.append(el('li', { class: 'empty', text: 'No pages yet. Today’s page is open — just start writing.' }));
+      return;
+    }
+    for (const id of ids) {
+      const info = state.pages.get(id);
+      const prev = info.preview || (info.ink ? '✎ Handwriting' : '');
+      ul.append(el('li', {}, el('button', {
+        class: id === state.id ? 'selected' : '',
+        onclick: () => { openSidebar(false); goTo(id); },
+      }, [
+        el('span', { class: 'r-date', text: shortDate(id) + (info.ink && info.preview ? '  ✎' : '') }),
+        prev ? el('span', { class: 'r-prev', text: prev }) : null,
+      ])));
+    }
+  }
+
+  // ---------- topics dialog ----------
+  function renderTopicEditor() {
+    const list = $('#topicEditList');
+    const arch = $('#archivedList');
+    list.replaceChildren();
+    arch.replaceChildren();
+    for (const t of state.topics) {
+      if (t.archived) {
+        arch.append(el('li', {}, [
+          el('span', { class: 'label', text: topicName(t) }),
+          el('button', { type: 'button', class: 'text-btn', text: 'Restore',
+            onclick: () => { t.archived = false; saveTopics(); renderTopicEditor(); renderTopics(); } }),
+        ]));
+      } else {
+        const input = el('input', { type: 'text', 'aria-label': 'Topic name' });
+        input.value = t.name;
+        input.addEventListener('input', () => { t.name = input.value; });
+        input.addEventListener('change', () => { saveTopics(); renderTopics(); });
+        list.append(el('li', {}, [
+          input,
+          el('button', { type: 'button', class: 'text-btn danger', text: 'Remove',
+            onclick: () => { t.archived = true; saveTopics(); renderTopicEditor(); renderTopics(); } }),
+        ]));
+      }
+    }
+    $('#archivedWrap').hidden = !state.topics.some(t => t.archived);
+  }
+
+  function addTopic() {
+    const input = $('#newTopic');
+    const name = input.value.trim();
+    if (!name) return;
+    state.topics.push({ id: uid(), name, archived: false });
+    input.value = '';
+    saveTopics();
+    renderTopicEditor();
+    renderTopics();
+  }
+
+  function openTopics() {
+    openSidebar(false);
+    renderTopicEditor();
+    $('#topicsDialog').showModal();
+  }
+
+  // ---------- backup ----------
+  async function openBackup() {
+    openSidebar(false);
+    $('#backupMsg').textContent = '';
+    const info = $('#storageInfo');
+    info.replaceChildren();
+    const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    info.append(el('li', { text: standalone ? '✓ Running from your Home Screen' : '• Tip: Share › Add to Home Screen, then open Daywell from there for offline use and safer storage.' }));
+    if (navigator.storage && navigator.storage.persisted) {
+      const persisted = await navigator.storage.persisted();
+      info.append(el('li', { text: persisted ? '✓ Storage marked as persistent' : '• Storage not marked persistent yet (normal in Safari; Home Screen apps are protected better).' }));
+    }
+    if (navigator.storage && navigator.storage.estimate) {
+      const est = await navigator.storage.estimate();
+      if (est.usage != null) info.append(el('li', { text: `• Using about ${(est.usage / 1048576).toFixed(1)} MB` }));
+    }
+    info.append(el('li', { text: `• ${state.pages.size} page${state.pages.size === 1 ? '' : 's'} with content` }));
+    $('#backupDialog').showModal();
+  }
+
+  async function exportBackup() {
+    const msg = $('#backupMsg');
+    try {
+      await flushAll();
+      const [days, ink, settings] = await Promise.all([DB.all('days'), DB.all('ink'), DB.all('settings')]);
+      const backup = { app: 'Daywell', format: 1, exportedAt: new Date().toISOString(), days, ink, settings };
+      const json = JSON.stringify(backup);
+      // Read it back before calling it done.
+      const check = JSON.parse(json);
+      if (check.days.length !== days.length || check.ink.length !== ink.length) throw new Error('backup check failed');
+      const name = `daywell-backup-${todayId()}.json`;
+      const file = new File([json], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: name });
+        msg.textContent = `✓ Backup ready (${days.length} day records, ${ink.length} ink pages). Choose “Save to Files”.`;
+      } else {
+        const url = URL.createObjectURL(file);
+        const a = el('a', { href: url, download: name });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        msg.textContent = `✓ Downloaded ${name} (${days.length} day records, ${ink.length} ink pages).`;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') { msg.textContent = 'Export cancelled.'; return; }
+      msg.textContent = '⚠︎ Export failed: ' + (err && err.message ? err.message : err);
+    }
+  }
+
+  async function importBackup(file) {
+    const msg = $('#backupMsg');
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || data.app !== 'Daywell' || !Array.isArray(data.days) || !Array.isArray(data.ink)) {
+        throw new Error('this doesn’t look like a Daywell backup');
+      }
+      const days = data.days.filter(d => d && isDayId(d.id));
+      const ink = data.ink.filter(d => d && isDayId(d.id) && Array.isArray(d.strokes));
+      const settings = Array.isArray(data.settings) ? data.settings.filter(s => s && typeof s.key === 'string') : [];
+      if (!confirm(`Import ${days.length} day records and ${ink.length} ink pages from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
+        msg.textContent = 'Import cancelled.';
+        return;
+      }
+      await flushAll();
+      await DB.putMany([
+        ...days.map(v => ({ store: 'days', value: v })),
+        ...ink.map(v => ({ store: 'ink', value: v })),
+        ...settings.map(v => ({ store: 'settings', value: v })),
+      ]);
+      state.pages.clear();
+      await loadTopics();
+      await buildIndex();
+      await goTo(state.id);
+      msg.textContent = `✓ Imported ${days.length} day records and ${ink.length} ink pages.`;
+    } catch (err) {
+      msg.textContent = '⚠︎ Import failed: ' + (err && err.message ? err.message : err);
+    }
+  }
+
+  // ---------- ink setup ----------
+  const pad = new InkPad({
+    scroller: $('#inkScroller'),
+    stage: $('#inkStage'),
+    canvas: $('#inkCanvas'),
+    live: $('#liveCanvas'),
+    onChange: markInkDirty,
+    onHistory: () => {
+      $('#undoBtn').disabled = !pad.canUndo;
+      $('#redoBtn').disabled = !pad.canRedo;
+    },
+  });
+
+  function setupInkbar() {
+    const prefs = JSON.parse(localStorage.getItem('daywell.ink') || '{}');
+    pad.tool = ['pen', 'highlighter', 'eraser'].includes(prefs.tool) ? prefs.tool : 'pen';
+    pad.color = prefs.color || 'ink';
+    pad.size = Number(prefs.size) || 3.5;
+    pad.setAllowFinger(!!prefs.finger);
+    const paper = ['lined', 'dotted', 'blank'].includes(prefs.paper) ? prefs.paper : 'lined';
+    const savePrefs = () => localStorage.setItem('daywell.ink', JSON.stringify({
+      tool: pad.tool, color: pad.color, size: pad.size, finger: pad.allowFinger, paper: $('#paperSelect').value,
+    }));
+
+    const colorGroup = $('#colorGroup');
+    for (const name of Object.keys(InkPad.palette())) {
+      colorGroup.append(el('button', { class: 'swatch', 'data-color': name, 'aria-label': name }));
+    }
+    const paintSwatches = () => {
+      colorGroup.querySelectorAll('.swatch').forEach(b => { b.style.background = InkPad.color(b.dataset.color); });
+    };
+    paintSwatches();
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintSwatches);
+
+    const refresh = () => {
+      document.querySelectorAll('#toolGroup button').forEach(b => b.classList.toggle('on', b.dataset.tool === pad.tool));
+      colorGroup.querySelectorAll('.swatch').forEach(b => b.classList.toggle('on', b.dataset.color === pad.color));
+      document.querySelectorAll('#sizeGroup button').forEach(b => b.classList.toggle('on', Number(b.dataset.size) === pad.size));
+    };
+
+    $('#toolGroup').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      pad.tool = b.dataset.tool; refresh(); savePrefs();
+    });
+    colorGroup.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      pad.color = b.dataset.color;
+      if (pad.tool === 'eraser') pad.tool = 'pen';
+      refresh(); savePrefs();
+    });
+    $('#sizeGroup').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      pad.size = Number(b.dataset.size);
+      if (pad.tool === 'eraser') pad.tool = 'pen';
+      refresh(); savePrefs();
+    });
+    $('#undoBtn').addEventListener('click', () => pad.undo());
+    $('#redoBtn').addEventListener('click', () => pad.redo());
+
+    const paperSel = $('#paperSelect');
+    paperSel.value = paper;
+    const applyPaper = () => { $('#inkStage').className = 'paper-' + paperSel.value; };
+    applyPaper();
+    paperSel.addEventListener('change', () => { applyPaper(); savePrefs(); });
+
+    const finger = $('#fingerToggle');
+    finger.checked = pad.allowFinger;
+    finger.addEventListener('change', () => { pad.setAllowFinger(finger.checked); savePrefs(); });
+
+    refresh();
+  }
+
+  // ---------- events ----------
+  function wire() {
+    $('#prevDay').addEventListener('click', () => goTo(addDays(state.id, -1)));
+    $('#nextDay').addEventListener('click', () => goTo(addDays(state.id, 1)));
+    $('#todayBtn').addEventListener('click', () => goTo(todayId()));
+    $('#sideToday').addEventListener('click', () => { openSidebar(false); goTo(todayId()); });
+    $('#menuBtn').addEventListener('click', () => openSidebar(true));
+    $('#closeSidebar').addEventListener('click', () => openSidebar(false));
+    $('#backdrop').addEventListener('click', () => openSidebar(false));
+    $('#calPrev').addEventListener('click', () => { state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() - 1, 1); renderCalendar(); });
+    $('#calNext').addEventListener('click', () => { state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() + 1, 1); renderCalendar(); });
+
+    document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+    $('#journalText').addEventListener('input', (e) => {
+      if (state.loadFailed) return;
+      state.day.text = e.target.value;
+      markDayDirty();
+    });
+
+    if (localStorage.getItem('daywell.hintDismissed')) $('#scribbleHint').hidden = true;
+    $('#dismissHint').addEventListener('click', () => {
+      $('#scribbleHint').hidden = true;
+      localStorage.setItem('daywell.hintDismissed', '1');
+    });
+
+    $('#addTaskForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (state.loadFailed) return;
+      const input = $('#newTask');
+      const title = input.value.trim();
+      if (!title) return;
+      state.day.tasks.push({ id: uid(), title, done: false });
+      input.value = '';
+      markDayDirty();
+      renderTasks();
+      input.focus();
+    });
+    $('#moveUnfinished').addEventListener('click', moveUnfinished);
+
+    $('#openTopics').addEventListener('click', openTopics);
+    $('#editTopicsInline').addEventListener('click', openTopics);
+    $('#addTopicBtn').addEventListener('click', addTopic);
+    $('#newTopic').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addTopic(); } });
+    $('#topicsDialog').addEventListener('close', () => { saveTopics(); renderTopics(); });
+
+    $('#openBackup').addEventListener('click', openBackup);
+    $('#exportBtn').addEventListener('click', exportBackup);
+    $('#importInput').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) importBackup(f);
+      e.target.value = '';
+    });
+
+    // Save immediately whenever the app is hidden, switched away from, or closed.
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
+    window.addEventListener('pagehide', () => { flushAll(); });
+    window.addEventListener('beforeunload', () => { if (dayDirty || inkDirty) flushAll(); });
+
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { if (state.tab === 'ink') pad.resize(true); }, 150);
+    });
+
+    window.addEventListener('online', updateNet);
+    window.addEventListener('offline', updateNet);
+  }
+
+  // ---------- start ----------
+  async function init() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(err => console.warn('Offline cache not available:', err));
+    }
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+    setupInkbar();
+    wire();
+    updateNet();
+    try {
+      await loadTopics();
+      await buildIndex();
+    } catch (err) {
+      setStatus('error', err);
+    }
+    await goTo(todayId());
+    setTab(state.tab);
+    if (!state.loadFailed) setStatus('', 'Ready');
+  }
+
+  init();
+})();
