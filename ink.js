@@ -29,6 +29,7 @@ class InkPad {
     this.allowFinger = false;
 
     this.pointerId = null;
+    this.pointerType = null;
     this.current = null;
     this.eraseBefore = null;
     this.erased = false;
@@ -345,11 +346,19 @@ class InkPad {
 
     this.addPageBtn.addEventListener('click', () => this.addPage(true));
 
-    el.addEventListener('pointerdown', (e) => {
-      if (this.pointerId !== null || !this._accepts(e)) return;
+    const start = (e) => {
+      if (this.pointerId !== null) {
+        // A second finger (or a palm) while something is already drawing: ignore it.
+        if (e.pointerType !== 'pen') return false;
+        // There is only one Pencil. If it touches down again, the last stroke ended
+        // without iPadOS telling us (lost "pointerup"). Finish that stroke and carry on,
+        // instead of ignoring the Pencil forever.
+        end({ pointerId: this.pointerId });
+      }
       e.preventDefault();
       try { el.setPointerCapture(e.pointerId); } catch (_) {}
       this.pointerId = e.pointerId;
+      this.pointerType = e.pointerType;
       const p = this._point(e);
       if (this.tool === 'eraser') {
         this.eraseBefore = this.strokes;
@@ -359,9 +368,20 @@ class InkPad {
         this.current = { tool: this.tool, color: this.color, size: this.size, pts: [p] };
         this._scheduleRedraw(false);
       }
+      return true;
+    };
+
+    el.addEventListener('pointerdown', (e) => {
+      if (this._accepts(e)) start(e);
     });
 
     el.addEventListener('pointermove', (e) => {
+      // Safari sometimes swallows the Pencil's "pointerdown" (for example after a system
+      // gesture). If the Pencil is pressed on the page but we never saw it land, start the
+      // stroke here so writing keeps working instead of going dead until a restart.
+      if (e.pointerId !== this.pointerId && e.pointerType === 'pen' && (e.buttons & 1) && e.pressure > 0) {
+        if (!start(e)) return;
+      }
       if (e.pointerId !== this.pointerId) return;
       e.preventDefault();
       let events = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
@@ -408,5 +428,18 @@ class InkPad {
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+    // Leaving the app mid-stroke (notification, app switcher, Control Center): keep the
+    // stroke and release the Pencil so it works again when you come back.
+    document.addEventListener('visibilitychange', () => {
+      if (this.pointerId !== null) end({ pointerId: this.pointerId });
+    });
+    window.addEventListener('blur', () => {
+      if (this.pointerId !== null) end({ pointerId: this.pointerId });
+    });
+    // Manual escape hatch (used when you tap a tool button): release any stuck stroke.
+    this.releaseInput = () => {
+      if (this.pointerId !== null) end({ pointerId: this.pointerId });
+    };
   }
 }

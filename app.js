@@ -6,7 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const APP_VERSION = 'v8 · Dec 14'; // keep in step with VERSION in sw.js
+  const APP_VERSION = 'v10 · Dec 17'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------
@@ -773,6 +773,7 @@
 
     $('#toolGroup').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
+      pad.releaseInput(); // tapping a tool also un-sticks the Pencil if Safari lost track of it
       pad.tool = b.dataset.tool; refresh(); savePrefs();
     });
     colorGroup.addEventListener('click', (e) => {
