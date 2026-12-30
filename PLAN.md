@@ -18,12 +18,14 @@ All data stays in the iPad's own storage (IndexedDB). There is no server and no 
 | `app.js` | Startup, saving, journal days, tasks, backup, lock |
 | `settings.js` | Sidebar sections and the Settings page |
 | `home.js`, `quickadd.js`, `braindump.js` | Home page, Quick Add, Brain Dump |
+| `form.js` | The shared add/edit pop-up |
+| `meals.js`, `recipes.js`, `groceries.js`, `fitness.js`, `mood.js` | Those sections |
 | `ink.js`, `write.js`, `journals.js` | Handwriting, typed pages, reading back |
 | `calendar.js`, `goals.js`, `routines.js`, `wins.js` | Those sections |
 
 ## Phases
 1. **Foundation (v11, built):** design, sidebar, home, calendar views, Quick Add, Brain Dump, safety copy.
-2. **Everyday wellness:** hydration, food diary, recipes, groceries, fitness, weight, fuller habits and mood.
+2. **Everyday wellness (v12, built):** meals and week plan, recipes, groceries, fitness, mood. Water stays a habit; weight stays a progress tracker.
 3. **Personal growth:** page-turning Vision Book, Vision vs. Reality, goal milestones, bucket list, book library.
 4. **Life management:** finances, subscriptions, Income Lab, Creator Studio, travel.
 5. **Polish:** exportable recaps, search everywhere, stickers and covers, performance.

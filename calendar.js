@@ -313,6 +313,8 @@ DW.calendar = (() => {
     try { day = await cal.hooks.getDay(id); } catch (_) { /* show the rest anyway */ }
     let routineDone = [];
     try { if (DW.routines) routineDone = await DW.routines.summaryFor(id); } catch (_) { /* optional */ }
+    let meals = [], moves = [];
+    try { [meals, moves] = await Promise.all([DW.meals.summaryFor(id), DW.fitness.summaryFor(id)]); } catch (_) { /* optional */ }
     if (token !== panelToken) return;
 
     const topicNames = day ? day.checkedTopics.map(cal.hooks.topicName).filter(Boolean) : [];
@@ -353,6 +355,7 @@ DW.calendar = (() => {
 
       routineDone.length ? el('h3', { class: 'panel-label', text: 'Routines' }) : null,
       routineDone.length ? el('div', { class: 'chips small-chips' }, routineDone.map(n => el('span', { class: 'chip static', text: n }))) : null,
+      ...[['Meals', meals], ['Movement', moves]].flatMap(([label, list]) => (list.length ? [el('h3', { class: 'panel-label', text: label }), el('div', { class: 'chips small-chips' }, list.map(n => el('span', { class: 'chip static', text: n })))] : [])),
     ].filter(Boolean)); // replaceChildren would print an empty item as "null"
   }
 

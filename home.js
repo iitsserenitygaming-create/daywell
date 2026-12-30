@@ -22,6 +22,7 @@ DW.home = (() => {
     water: ['Hydration', 's', true], affirmation: ['Daily affirmation', 's', true], upcoming: ['Coming up', 's', true],
     journal: ['From my journal', 'm', true], goals: ['Goals in progress', 'm', true],
     progress: ['Progress', 'm', true], wins: ['Recent wins', 'm', true],
+    meals: ['Meals today', 'm', true], fitness: ['Moving this week', 'm', true], groceries: ['Grocery list', 's', false],
     dump: ['Brain dump', 's', false], tasks: ["Today's tasks", 's', false],
   };
   const SIZES = { s: 'Small', m: 'Half', l: 'Full' };
@@ -54,11 +55,12 @@ DW.home = (() => {
   // ---------- drawing ----------
   async function gather() {
     const today = todayId();
-    const [day, checkin, moods, routines, pins, boards, wins, trackers, photos, notes] = await Promise.all([
+    const [day, checkin, moods, routines, pins, boards, wins, trackers, photos, notes, meals, recipes, workouts, groceries] = await Promise.all([
       DW.app.getDay(today), DB.get('checkins', today), DB.all('moods'), DW.routines.forDay(today), DB.all('pins'), DB.all('boards'),
-      DB.all('wins'), DW.wins.summaries(), DB.all('photos'), DB.all('notes')]);
+      DB.all('wins'), DW.wins.summaries(), DB.all('photos'), DB.all('notes'),
+      DW.meals.forDates(today, today), DB.all('recipes'), DB.all('workouts'), DB.all('groceries')]);
     return { today, day, checkin: checkin || { id: today }, moods: moods.filter(m => m.date === today).sort((a, b) => (a.time < b.time ? -1 : 1)),
-      routines, pins, boards, wins, trackers, photos: new Map(photos.map(p => [p.id, p.image])), notes };
+      routines, pins, boards, wins, trackers, photos: new Map(photos.map(p => [p.id, p.image])), notes, meals, recipes, workouts, groceries };
   }
 
   async function render() {
@@ -303,6 +305,27 @@ DW.home = (() => {
         el('span', { class: 'grow' }, [w.title || 'A win', el('br'), el('small', { text: shortDate(w.date) })]),
       ])) : note('Big or small, every win counts.'),
       open('Add a win', () => DW.quick.run('win'))];
+    },
+
+    meals(d) {
+      const order = DW.meals.SLOTS.map(x => x[0]);
+      const list = d.meals.slice().sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot));
+      return [list.length ? list.slice(0, 6).map(m => DW.meals.row(m, d.recipes, render)) : note('Nothing planned or logged today.'), list.length ? go('meals') : go('meals', 'Add a meal')];
+    },
+    fitness(d) {
+      const week = DW.weekOf(d.today);
+      const mine = d.workouts.filter(w => w.date >= week[0] && w.date <= week[6]).sort((a, b) => (a.date < b.date ? -1 : 1));
+      const did = mine.filter(w => w.done), min = did.reduce((n, w) => n + (w.minutes || 0), 0);
+      return [mine.length ? [
+        el('p', { class: 'muted', text: `${did.length} done` + (min ? `, ${min} minutes` : '') }),
+        ...mine.slice(-4).map(w => el('div', { class: 'w-row' }, [
+          el('button', { type: 'button', class: 'task-check', 'aria-pressed': String(!!w.done), 'aria-label': `${DW.fitness.name(w)}: ${w.done ? 'done' : 'planned'}`, onclick: () => act(() => DW.fitness.setDone(w.id, !w.done)) }),
+          el('span', { class: 'grow' }, [DW.fitness.name(w), el('small', { text: [relDay(w.date), DW.fitness.facts(w)].filter(Boolean).join(' · ') })])])),
+      ] : note('Nothing yet this week. Planned workouts show up here too.'), go('fitness')];
+    },
+    groceries(d) {
+      const need = d.groceries.filter(g => !g.done);
+      return [need.length ? need.slice(0, 6).map(g => DW.groceries.row(g, render)).concat(need.length > 6 ? note(`and ${need.length - 6} more`) : []) : note('Your list is empty.'), go('groceries')];
     },
 
     dump(d) {
