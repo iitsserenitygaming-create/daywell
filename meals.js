@@ -57,7 +57,7 @@ DW.meals = (() => {
 
   const show = () => DW.screen('#view-meals', async () => {
     const week = DW.weekOf(s.date), byWeek = s.view === 'week';
-    const [list, recipes, set, habits] = await Promise.all([forDates(byWeek ? week[0] : s.date, byWeek ? week[6] : s.date), DB.all('recipes'), DB.get('settings', 'meals'), DW.routines.forDay(s.date)]);
+    const [list, recipes, set, intake] = await Promise.all([forDates(byWeek ? week[0] : s.date, byWeek ? week[6] : s.date), DB.all('recipes'), DB.get('settings', 'meals'), byWeek ? null : DW.intake.gather(s.date)]);
     s.numbers = !!(set && set.numbers);
     const isNow = byWeek ? week.includes(todayId()) : s.date === todayId();
     const seg = el('div', { class: 'seg' }, [['day', 'Day'], ['week', 'Week plan']].map(([v, label]) => el('button', { type: 'button', 'aria-pressed': String(s.view === v), text: label, onclick: () => { s.view = v; show(); } })));
@@ -73,7 +73,6 @@ DW.meals = (() => {
         el('button', { type: 'button', class: 'madd', text: '+', 'aria-label': `Plan a meal for ${DW.longDate(id)}`, onclick: () => edit({ date: id, slot: 'dinner', eaten: false }) }),
       ])))];
 
-    const water = habits.find(h => h.rt.kind === 'amount' && h.rt.freq === 'daily' && /water|hydrat/i.test(h.rt.name));
     const eaten = list.filter(m => m.eaten);
     const sum = (k) => { const has = eaten.filter(m => m[k] != null); return has.length ? Math.round(has.reduce((a, m) => a + m[k], 0)) : '–'; };
     const tile = (big, label) => el('div', { class: 'stat-tile' }, [el('div', { class: 'stat-big', text: String(big) }), el('div', { class: 'stat-label', text: label })]);
@@ -81,6 +80,7 @@ DW.meals = (() => {
     nums.addEventListener('change', async () => { await attempt(() => DB.put('settings', { key: 'meals', schema: 1, numbers: nums.checked })); show(); });
     return [head,
       s.numbers ? el('div', { class: 'stat-row' }, [tile(sum('calories'), 'calories eaten'), tile(sum('protein'), 'grams of protein eaten')]) : null,
+      el('div', { class: 'cards-2 stack' }, [DW.intake.waterCard(intake, show), DW.intake.vitaminCard(intake, show)]),
       el('div', { class: 'cards-2' }, SLOTS.map(([k, label]) => {
         const ms = list.filter(m => m.slot === k);
         return el('section', { class: 'card' }, [
@@ -88,8 +88,7 @@ DW.meals = (() => {
           ...(ms.length ? ms.map(m => row(m, recipes)) : [el('p', { class: 'muted small', text: 'Nothing here yet.' })]),
         ]);
       })),
-      water ? el('section', { class: 'card' }, el('div', { class: 'w-row' }, [DW.icon('drop'), el('span', { class: 'grow', text: `Water: ${water.day} of ${water.rt.target} ${water.rt.unit}` }),
-        el('button', { type: 'button', class: 'opt', text: `+${water.rt.step}`, 'aria-label': `Add ${water.rt.step} ${water.rt.unit} of water`, onclick: async () => { await DW.routines.log(water.rt.id, s.date, water.rt.step); show(); } })])) : null,
+      el('div', { class: 'cards-2 stack' }, DW.intake.months(intake, id => { s.date = id; show(); })),
       el('label', { class: 'toggle' }, [nums, ' Show calories and protein']),
     ];
   });

@@ -297,3 +297,25 @@ body.focus #view-write, body.focus #view-ink { padding-bottom: calc(env(safe-are
 #view-meals > .card, #view-groceries > .card, #view-mood > .card { max-width: none; margin: 14px 0; }
 .goals-top > .grow { flex: 1; min-width: 0; }
 .goals-top .seg button { white-space: nowrap; }
+
+/* ---------- water and vitamins on Meals (v13) ---------- */
+.stack { margin: 14px 0; }
+.vit-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0 10px; }
+.vit { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 4px 0; min-height: 44px; text-align: left; }
+.vit[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
+.vit:disabled, .opt:disabled { opacity: .5; }
+.shade-vit { --shade: var(--accent); --shade-text: var(--accent-text); }
+.shade-water { --shade: #2f6f8f; --shade-text: #fff; }
+[data-scheme="dark"] .shade-water { --shade: #9bd3ea; --shade-text: #10242e; }
+.shade-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; }
+.shade-grid > b { font-size: 13px; color: var(--muted); }
+.shade { border: 1px solid var(--border); border-radius: 12px; background: var(--paper); color: var(--text); }
+.shade-grid .shade { min-height: 44px; padding: 0; font-size: 14px; }
+.shade.s1 { background: color-mix(in srgb, var(--shade) 18%, var(--paper)); }
+.shade.s2 { background: color-mix(in srgb, var(--shade) 32%, var(--paper)); }
+.shade.s3 { background: color-mix(in srgb, var(--shade) 48%, var(--paper)); }
+[data-scheme="dark"] .shade.s3 { background: color-mix(in srgb, var(--shade) 42%, var(--paper)); }
+.shade.s4 { background: var(--shade); color: var(--shade-text); }
+.shade.sel { outline: 2px solid var(--text); outline-offset: 1px; }
+.shade-key { display: flex; align-items: center; gap: 5px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.shade-key i { width: 20px; height: 20px; border-radius: 6px; }

@@ -17,6 +17,7 @@
  *   notes, moods, checkins, photos
  *   Added in DB version 5 (fields are described in the file of the same section):
  *   meals, recipes, groceries, workouts
+ *   Added in DB version 6: vitaminLogs (see intake.js)
  *   days.tasks[] may also have top: true (one of the day's top three).
  *   events may also have endDate and endTime.
  *
@@ -28,10 +29,12 @@ const DB = (() => {
   // v2: adds "events" (calendar). v3: adds goals, routines, wins stores. Existing stores are never touched.
   // v4: adds brain dump, moods, check-ins and banner photos. Same rule: only new stores.
   // v5: adds meals, recipes, groceries, workouts.
-  const DB_VERSION = 5;
+  // v6: adds vitaminLogs.
+  const DB_VERSION = 6;
   const V3_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers'];
   const V4_STORES = ['notes', 'moods', 'checkins', 'photos'];
   const V5_STORES = ['meals', 'recipes', 'groceries', 'workouts'];
+  const V6_STORES = ['vitaminLogs'];
   let dbPromise = null;
 
   function open() {
@@ -44,7 +47,7 @@ const DB = (() => {
         if (!db.objectStoreNames.contains('ink')) db.createObjectStore('ink', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
         if (!db.objectStoreNames.contains('events')) db.createObjectStore('events', { keyPath: 'id' });
-        for (const name of [...V3_STORES, ...V4_STORES, ...V5_STORES]) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
+        for (const name of [...V3_STORES, ...V4_STORES, ...V5_STORES, ...V6_STORES]) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
       };
       req.onsuccess = () => {
         const db = req.result;

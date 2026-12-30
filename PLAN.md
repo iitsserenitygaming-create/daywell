@@ -18,6 +18,7 @@ All data stays in the iPad's own storage (IndexedDB). There is no server and no 
 | `app.js` | Startup, saving, journal days, tasks, backup, lock |
 | `settings.js` | Sidebar sections and the Settings page |
 | `home.js`, `quickadd.js`, `braindump.js` | Home page, Quick Add, Brain Dump |
+| `intake.js` | Water and vitamins on Meals |
 | `form.js` | The shared add/edit pop-up |
 | `meals.js`, `recipes.js`, `groceries.js`, `fitness.js`, `mood.js` | Those sections |
 | `ink.js`, `write.js`, `journals.js` | Handwriting, typed pages, reading back |

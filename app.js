@@ -6,7 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const APP_VERSION = 'v12 · Dec 30'; // keep in step with VERSION in sw.js
+  const APP_VERSION = 'v13 · Dec 30'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------
@@ -567,7 +567,7 @@
 
   // Goals, routines and wins (DB v3). Photos are Blobs, so the backup stores them as data: URLs.
   // Brain dump, moods, check-ins and banner photos were added in DB v4.
-  const EXTRA_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers', 'notes', 'moods', 'checkins', 'photos', 'meals', 'recipes', 'groceries', 'workouts'];
+  const EXTRA_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers', 'notes', 'moods', 'checkins', 'photos', 'meals', 'recipes', 'groceries', 'workouts', 'vitaminLogs'];
   const blobToDataUrl = (blob) => new Promise((resolve, reject) => {
     const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob);
   });
@@ -658,7 +658,7 @@
         extra[s] = Array.isArray(data[s]) ? await unpackImages(data[s].filter(r => r && typeof r.id === 'string')) : [];
       }
       const extraCount = EXTRA_STORES.reduce((n, s) => n + extra[s].length, 0);
-      if (!confirm(`Import ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} other items (goals, routines, wins, brain dump, moods, meals, recipes, groceries, workouts) from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
+      if (!confirm(`Import ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} other items (goals, routines, wins, brain dump, moods, meals, recipes, groceries, workouts, vitamins) from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
         msg.textContent = 'Import cancelled.';
         return;
       }
