@@ -446,5 +446,14 @@ DW.wins = (() => {
     $('#lgCancel').addEventListener('click', () => $('#logDialog').close());
   }
 
-  return { init, show, reload: async () => { w.loaded = false; await load(); } };
+  // For Home: how each tracker is doing (percent is null when there is no goal).
+  async function summaries() {
+    if (!w.loaded) await load();
+    return w.trackers.filter(t => !t.archived).sort((a, b) => a.order - b.order).map(t => {
+      const s = stats(t);
+      return { name: t.name, emoji: t.emoji, percent: s.percent, now: s.current == null ? 'No entries yet' : statText(t, 'current', s) + (s.goal != null ? ' · goal ' + statText(t, 'goal', s) : '') };
+    });
+  }
+
+  return { init, show, summaries, add: () => openWinEditor(null), reload: async () => { w.loaded = false; await load(); } };
 })();

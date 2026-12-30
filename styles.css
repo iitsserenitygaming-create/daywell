@@ -526,17 +526,15 @@ body.no-day-nav .day-nav { display: none !important; }
   background: var(--accent-soft); color: var(--muted); }
 .status-badge.s-progress { background: color-mix(in srgb, #0284c7 15%, var(--panel)); color: #2f6fb0; }
 .status-badge.s-achieved { background: color-mix(in srgb, #d97706 20%, var(--panel)); color: #9a5a00; }
-@media (prefers-color-scheme: dark) {
-  .status-badge.s-progress { color: #82b4ec; }
-  .status-badge.s-achieved { color: #f0c060; }
-}
+:root[data-scheme="dark"] .status-badge.s-progress { color: #82b4ec; }
+:root[data-scheme="dark"] .status-badge.s-achieved { color: #f0c060; }
 .pin.s-achieved .pin-inner { box-shadow: 0 0 0 2px color-mix(in srgb, #d97706 55%, transparent), 0 2px 10px rgba(60, 40, 20, 0.07); }
 .arrange-bar { display: flex; gap: 6px; padding: 0 10px 10px; }
 .arrange-bar button { flex: 1; border: 1px solid var(--border); background: var(--bg); border-radius: 8px; min-height: 40px; font-weight: 700; color: var(--text); }
 #arrangeBtn.on { background: var(--accent); color: #fff; }
 .win-pin .pin-inner { background: linear-gradient(160deg, color-mix(in srgb, #d97706 14%, var(--panel)), var(--panel)); border-color: color-mix(in srgb, #d97706 40%, transparent); }
 .win-ribbon { display: inline-block; font-size: 12px; font-weight: 700; color: #9a5a00; margin-bottom: 2px; }
-@media (prefers-color-scheme: dark) { .win-ribbon { color: #f0c060; } }
+:root[data-scheme="dark"] .win-ribbon { color: #f0c060; }
 
 /* Shared: section headings, stat tiles, simple rows */
 .section-head { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 18px 0 8px; }

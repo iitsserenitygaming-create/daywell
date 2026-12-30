@@ -6,7 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const APP_VERSION = 'v10 · Dec 17'; // keep in step with VERSION in sw.js
+  const APP_VERSION = 'v11 · Dec 30'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------
@@ -17,7 +17,8 @@
     topics: [],           // [{id, name, archived}]
     pages: new Map(),     // id -> { ink: bool, content: bool, preview: string }
     calMonth: null,       // Date (first of month) shown in sidebar calendar
-    tab: localStorage.getItem('daywell.tab') || 'write',
+    tab: 'home',
+    journalTab: localStorage.getItem('daywell.journalTab') === 'ink' ? 'ink' : 'write', // last one you wrote in
   };
 
   function emptyDay(id) {
@@ -35,6 +36,7 @@
           id: typeof t.id === 'string' ? t.id : uid(),
           title: typeof t.title === 'string' ? t.title : '',
           done: !!t.done,
+          top: !!t.top, // one of the day's top three
         }))
       : [];
     d.updatedAt = rec.updatedAt || null;
@@ -81,7 +83,7 @@
     };
     try {
       await DB.put('days', rec);
-      noteContent(rec.id, { content: dayHasContent(rec), preview: previewOf(rec) });
+      noteContent(rec.id, { content: dayHasContent(rec), preview: previewOf(rec), tasks: rec.tasks });
       setStatus('saved');
     } catch (err) {
       dayDirty = true;
@@ -132,7 +134,7 @@
   }
 
   function noteContent(id, patch) {
-    const cur = state.pages.get(id) || { ink: false, content: false, preview: '' };
+    const cur = state.pages.get(id) || { ink: false, content: false, preview: '', tasks: [] };
     const next = { ...cur, ...patch };
     if (next.ink || next.content) state.pages.set(id, next);
     else state.pages.delete(id);
@@ -146,11 +148,11 @@
     for (const raw of days) {
       if (!isDayId(raw.id)) continue;
       const d = normalizeDay(raw, raw.id);
-      if (dayHasContent(d)) state.pages.set(d.id, { ink: false, content: true, preview: previewOf(d) });
+      if (dayHasContent(d)) state.pages.set(d.id, { ink: false, content: true, preview: previewOf(d), tasks: d.tasks });
     }
     for (const id of inkKeys) {
       if (!isDayId(id)) continue;
-      const cur = state.pages.get(id) || { ink: false, content: false, preview: '' };
+      const cur = state.pages.get(id) || { ink: false, content: false, preview: '', tasks: [] };
       state.pages.set(id, { ...cur, ink: true });
     }
   }
@@ -176,7 +178,10 @@
 
   // ---------- navigation ----------
   let navToken = 0;
-  async function goTo(id) {
+  let navDone = Promise.resolve();
+  function goTo(id) { const p = loadDay(id); navDone = p.catch(() => {}); return p; }
+
+  async function loadDay(id) {
     const token = ++navToken;
     await flushAll();
     if (token !== navToken) return; // a newer navigation started
@@ -200,22 +205,60 @@
     renderAll();
   }
 
-  const TABS = ['write', 'ink', 'tasks', 'calendar', 'journals', 'goals', 'routines', 'wins'];
+  // Change one day's record from anywhere (Home, Quick Add, Brain Dump). If that day is open in
+  // the journal, the open copy is changed, so neither side can overwrite the other.
+  let dayQueue = Promise.resolve();
+  function updateDay(id, change) {
+    const job = dayQueue.then(async () => {
+      await navDone;
+      if (state.day && state.day.id === id) {
+        if (state.loadFailed) throw new Error('this day couldn’t be opened, so it is not being changed');
+        change(state.day);
+        dayDirty = true;
+        await saveDay();
+        renderTasks();
+        if (dayDirty) throw new Error('storage error');
+        return;
+      }
+      const d = normalizeDay(await DB.get('days', id), id);
+      change(d);
+      d.updatedAt = new Date().toISOString();
+      await DB.put('days', d);
+      noteContent(id, { content: dayHasContent(d), preview: previewOf(d), tasks: d.tasks });
+    });
+    dayQueue = job.catch(() => {});
+    return job;
+  }
+  // The open day may have unsaved edits, so use the in-memory copy for it.
+  async function getDay(id) {
+    return state.day && state.day.id === id ? state.day : normalizeDay(await DB.get('days', id), id);
+  }
+
+  const TABS = ['home', 'write', 'ink', 'journals', 'tasks', 'calendar', 'dump', 'goals', 'routines', 'wins', 'settings'];
+  const JOURNAL_TABS = ['write', 'ink', 'journals'];
   const DAY_TABS = ['write', 'ink', 'tasks']; // tabs that belong to one dated page
-  const TAB_TITLES = { calendar: 'Calendar', journals: 'Your journals', goals: 'Vision board', routines: 'Hobbies & routines', wins: 'Wins & progress' };
+  const TAB_TITLES = { home: 'Daywell', calendar: 'Calendar', journals: 'Your journals', dump: 'Brain dump', goals: 'Vision board', routines: 'Habits & routines', wins: 'My wins', settings: 'Settings' };
 
   function setTab(tab) {
-    if (!TABS.includes(tab)) tab = 'write';
+    if (!TABS.includes(tab)) tab = 'home';
     const prev = state.tab;
     state.tab = tab;
-    localStorage.setItem('daywell.tab', tab);
+    if (tab === 'write' || tab === 'ink') { state.journalTab = tab; localStorage.setItem('daywell.journalTab', tab); }
+    document.body.dataset.tab = tab;
+    document.body.classList.toggle('in-journal', JOURNAL_TABS.includes(tab));
+    document.body.classList.toggle('can-focus', tab === 'write' || tab === 'ink');
+    if (tab !== 'write' && tab !== 'ink') setFocus(false);
     $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
     renderHeader();
     if (prev !== tab && DAY_TABS.includes(prev)) flushAll();
     if (tab === 'ink') pad.resize(true);
     if (tab === 'write') writer.layout();
-    if (tab === 'calendar') DW.calendar.render();
+    DW.settings.mark();
+    if (tab === 'home') DW.home.render();
+    if (tab === 'dump') DW.dump.show();
+    if (tab === 'settings') DW.settings.show();
+    if (tab === 'calendar') DW.calendar.show();
     if (tab === 'journals') DW.journals.show();
     if (tab === 'goals') DW.goals.show();
     if (tab === 'routines' && DW.routines) DW.routines.show();
@@ -236,6 +279,30 @@
   }
 
   function openSidebar(open) { document.body.classList.toggle('sidebar-open', open); }
+
+  // Wide screens: the menu button tucks the sidebar away. Narrow: it slides over the page.
+  function toggleSidebar() {
+    if (window.matchMedia('(max-width: 1099px)').matches) { openSidebar(true); return; }
+    const hide = document.body.classList.toggle('side-hidden');
+    localStorage.setItem('daywell.sideHidden', hide ? '1' : '');
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  // Distraction-free writing: just the page and the pen tools.
+  function setFocus(on) {
+    if (document.body.classList.contains('focus') === on) return;
+    document.body.classList.toggle('focus', on);
+    $('#focusBtn').textContent = on ? 'Done' : 'Focus';
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  // From the sidebar. "Journal" opens today's page unless you were already on a journal day.
+  async function openSection(key) {
+    openSidebar(false);
+    if (key !== 'journal' && key !== 'tasks') { setTab(key); return; }
+    if (!DAY_TABS.includes(state.tab) && state.id !== todayId()) await goTo(todayId());
+    setTab(key === 'journal' ? state.journalTab : 'tasks');
+  }
 
   // ---------- rendering ----------
   function renderAll() {
@@ -328,7 +395,13 @@
           if (t.title.trim() && !confirm(`Delete “${t.title.trim()}”?`)) return;
           tasks.splice(i, 1); markDayDirty(); renderTasks();
         } });
-      li.append(cb, el('div', { class: 'task-text' }, [input]), up, down, del);
+      const star = el('button', { type: 'button', class: 'star-btn', 'aria-pressed': String(!!t.top), 'aria-label': 'One of my top three',
+        onclick: () => {
+          if (state.loadFailed) return;
+          if (!t.top && tasks.filter(x => x.top).length >= 3) { alert('You already have three. Unstar one to swap it.'); return; }
+          t.top = !t.top; star.setAttribute('aria-pressed', String(t.top)); markDayDirty();
+        } }, DW.icon('star'));
+      li.append(cb, el('div', { class: 'task-text' }, [input]), star, up, down, del);
       list.append(li);
     });
     updateMoveButton();
@@ -358,10 +431,10 @@
     try {
       // Add to the next day FIRST, then remove here — so a crash can't lose tasks.
       const target = normalizeDay(await DB.get('days', toId), toId);
-      target.tasks.push(...moving.map(t => ({ id: uid(), title: t.title, done: false })));
+      target.tasks.push(...moving.map(t => ({ id: uid(), title: t.title, done: false, top: t.top })));
       target.updatedAt = new Date().toISOString();
       await DB.put('days', target);
-      noteContent(toId, { content: true, preview: previewOf(target) });
+      noteContent(toId, { content: true, preview: previewOf(target), tasks: target.tasks });
       state.day.tasks = state.day.tasks.filter(t => t.done);
       dayDirty = true;
       await saveDay();
@@ -483,11 +556,17 @@
       if (est.usage != null) info.append(el('li', { text: `• Using about ${(est.usage / 1048576).toFixed(1)} MB` }));
     }
     info.append(el('li', { text: `• ${state.pages.size} page${state.pages.size === 1 ? '' : 's'} with content` }));
+    let copy = null;
+    try { copy = await DB.safetyRead(); } catch (_) { /* shown as unavailable below */ }
+    $('#safetyInfo').textContent = copy && !copy.empty ? `Daywell also kept a copy of everything from just before the redesign (${new Date(copy.at).toLocaleDateString()}).`
+      : safetyFailed ? 'Daywell couldn’t make its automatic pre-redesign copy, so please export a backup.' : '';
+    $('#safetyBtn').hidden = !copy || copy.empty;
     $('#backupDialog').showModal();
   }
 
   // Goals, routines and wins (DB v3). Photos are Blobs, so the backup stores them as data: URLs.
-  const EXTRA_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers'];
+  // Brain dump, moods, check-ins and banner photos were added in DB v4.
+  const EXTRA_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers', 'notes', 'moods', 'checkins', 'photos'];
   const blobToDataUrl = (blob) => new Promise((resolve, reject) => {
     const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob);
   });
@@ -504,6 +583,27 @@
     }));
   }
 
+  // The copy made automatically before the redesign, as a normal backup file you can import.
+  async function exportSafety() {
+    const msg = $('#backupMsg');
+    try {
+      const copy = await DB.safetyRead();
+      if (!copy) throw new Error('no copy found');
+      const out = { app: 'Daywell', format: 3, exportedAt: copy.at };
+      for (const s in copy.stores) out[s] = await packImages(copy.stores[s]);
+      const name = `daywell-before-redesign-${copy.at.slice(0, 10)}.json`;
+      const file = new File([JSON.stringify(out)], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: name });
+      else {
+        const url = URL.createObjectURL(file);
+        const a = el('a', { href: url, download: name });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+      msg.textContent = '✓ Copy ready.';
+    } catch (err) { msg.textContent = err && err.name === 'AbortError' ? 'Cancelled.' : '⚠︎ ' + (err && err.message ? err.message : err); }
+  }
+
   async function exportBackup() {
     const msg = $('#backupMsg');
     try {
@@ -512,7 +612,7 @@
       const [days, ink, settings, events] = await Promise.all([DB.all('days'), DB.all('ink'), DB.all('settings'), DB.all('events')]);
       const extra = {};
       for (const s of EXTRA_STORES) extra[s] = await packImages(await DB.all(s));
-      const backup = { app: 'Daywell', format: 3, exportedAt: new Date().toISOString(), days, ink, settings, events, ...extra };
+      const backup = { app: 'Daywell', format: 4, exportedAt: new Date().toISOString(), days, ink, settings, events, ...extra };
       const json = JSON.stringify(backup);
       // Read it back before calling it done.
       const check = JSON.parse(json);
@@ -520,9 +620,9 @@
         || EXTRA_STORES.some(s => check[s].length !== extra[s].length)) {
         throw new Error('backup check failed');
       }
-      const photos = ['pins', 'wins'].reduce((n, s) => n + check[s].filter(r => typeof r.image === 'string').length, 0);
+      const photos = ['pins', 'wins', 'notes', 'photos'].reduce((n, s) => n + check[s].filter(r => typeof r.image === 'string').length, 0);
       const summary = `${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items, `
-        + `${extra.pins.length} goal pins, ${extra.routines.length} routines, ${extra.wins.length} wins, ${photos} photos`;
+        + `${extra.pins.length} goal pins, ${extra.routines.length} routines, ${extra.wins.length} wins, ${extra.notes.length} brain dumps, ${extra.moods.length} moods, ${photos} photos`;
       const name = `daywell-backup-${todayId()}.json`;
       const file = new File([json], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -557,7 +657,7 @@
         extra[s] = Array.isArray(data[s]) ? await unpackImages(data[s].filter(r => r && typeof r.id === 'string')) : [];
       }
       const extraCount = EXTRA_STORES.reduce((n, s) => n + extra[s].length, 0);
-      if (!confirm(`Import ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} goals/routines/wins items from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
+      if (!confirm(`Import ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} other items (goals, routines, wins, brain dump, moods) from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
         msg.textContent = 'Import cancelled.';
         return;
       }
@@ -578,8 +678,13 @@
       await loadTopics();
       await buildIndex();
       await DW.calendar.load();
+      await DW.home.load();
+      const look = settings.find(s => s.key === 'look');
+      if (look && look.value) DWTheme.set(look.value);
+      await DW.settings.load();
       await goTo(state.id);
-      msg.textContent = `✓ Imported ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} goals/routines/wins items.`;
+      setTab(state.tab);
+      msg.textContent = `✓ Imported ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} other items.`;
     } catch (err) {
       msg.textContent = '⚠︎ Import failed: ' + (err && err.message ? err.message : err);
     }
@@ -763,7 +868,7 @@
       colorGroup.querySelectorAll('.swatch').forEach(b => { b.style.background = InkPad.color(b.dataset.color); });
     };
     paintSwatches();
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintSwatches);
+    DWTheme.onChange(paintSwatches);
 
     const refresh = () => {
       document.querySelectorAll('#toolGroup button').forEach(b => b.classList.toggle('on', b.dataset.tool === pad.tool));
@@ -810,8 +915,11 @@
     $('#prevDay').addEventListener('click', () => goTo(addDays(state.id, -1)));
     $('#nextDay').addEventListener('click', () => goTo(addDays(state.id, 1)));
     $('#todayBtn').addEventListener('click', () => goTo(todayId()));
-    $('#sideToday').addEventListener('click', () => { openSidebar(false); showDay(todayId()); });
-    $('#menuBtn').addEventListener('click', () => openSidebar(true));
+    if (localStorage.getItem('daywell.sideHidden')) document.body.classList.add('side-hidden');
+    $('#menuBtn').prepend(DW.icon('menu'));
+    $('#menuBtn').addEventListener('click', toggleSidebar);
+    $('#focusBtn').addEventListener('click', () => setFocus(!document.body.classList.contains('focus')));
+    $('#safetyBtn').addEventListener('click', exportSafety);
     $('#closeSidebar').addEventListener('click', () => openSidebar(false));
     $('#backdrop').addEventListener('click', () => openSidebar(false));
     $('#calPrev').addEventListener('click', () => { state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() - 1, 1); renderCalendar(); });
@@ -832,7 +940,7 @@
       const input = $('#newTask');
       const title = input.value.trim();
       if (!title) return;
-      state.day.tasks.push({ id: uid(), title, done: false });
+      state.day.tasks.push({ id: uid(), title, done: false, top: false });
       input.value = '';
       markDayDirty();
       renderTasks();
@@ -884,6 +992,7 @@
   }
 
   // ---------- start ----------
+  let safetyFailed = false;
   async function init() {
     $('#appVersion').textContent = 'Daywell ' + APP_VERSION;
     if ('serviceWorker' in navigator) {
@@ -894,6 +1003,7 @@
         if (!hadController || reloading) return;
         reloading = true;
         await flushAll();
+        sessionStorage.setItem('daywell.resume', JSON.stringify({ tab: state.tab, id: state.id })); // come back to the same place
         location.reload();
       });
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
@@ -921,32 +1031,53 @@
     if (Lock.enabled()) showLockScreen();
     else document.body.classList.remove('locked');
     refreshLockUi();
+    // Before anything is changed: keep a one-time copy of all existing data.
+    try { await DB.safetyCopy(); } catch (err) { safetyFailed = true; console.warn('Safety copy failed', err); }
     try {
       await loadTopics();
       await buildIndex();
     } catch (err) {
       setStatus('error', err);
     }
+    DW.app = {
+      tab: () => state.tab, setTab, openDay, openSection, getDay, updateDay,
+      closeSidebar: () => openSidebar(false),
+      lastJournalTab: () => state.journalTab,
+      tasksFor: (id) => (state.day && state.day.id === id ? state.day : state.pages.get(id) || {}).tasks || [],
+      recentPages: (n) => [...state.pages].filter(([, p]) => p.ink || (p.preview && p.preview !== 'Topics checked' && !/^\d+ tasks?$/.test(p.preview)))
+        .sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, n).map(([id, p]) => ({ id, ...p })),
+      refresh: () => { if (!DAY_TABS.includes(state.tab)) setTab(state.tab); },
+    };
     const topicNameById = (topicId) => { const t = state.topics.find(x => x.id === topicId); return t ? topicName(t) : ''; };
     DW.calendar.init({
       openDay,
       topicName: topicNameById,
       hasPage: (id) => state.pages.has(id),
       hasInk: (id) => !!(state.pages.get(id) || {}).ink,
-      // The open day may have unsaved edits, so use the in-memory copy for it.
-      getDay: async (id) => (id === state.id && state.day ? state.day : normalizeDay(await DB.get('days', id), id)),
+      getDay,
+      tasksFor: DW.app.tasksFor,
+      openWins: () => setTab('wins'),
     });
     DW.journals.init({ openDay, flush: flushAll, normalizeDay, topicName: topicNameById, topics: () => state.topics });
     DW.goals.init({ openWins: () => setTab('wins') });
     if (DW.routines) DW.routines.init({ changed: () => DW.calendar.render() });
     if (DW.wins) DW.wins.init({ changed: () => {} });
+    DW.home.init();
+    DW.dump.init();
+    DW.quick.init();
     try {
       await DW.calendar.load();
+      await DW.home.load();
     } catch (err) {
       setStatus('error', err);
     }
-    await goTo(todayId());
-    setTab(state.tab);
+    try { await DW.settings.load(); } catch (err) { setStatus('error', err); }
+    let resume = null;
+    try { resume = JSON.parse(sessionStorage.getItem('daywell.resume')); sessionStorage.removeItem('daywell.resume'); } catch (_) { /* start on Today */ }
+    await goTo(resume && isDayId(resume.id) ? resume.id : todayId());
+    setTab(resume ? resume.tab : 'home');
+    // Coming back the next morning: Today should be today.
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.tab === 'home') DW.home.render(); });
     if (!state.loadFailed) setStatus('', 'Ready');
   }
 

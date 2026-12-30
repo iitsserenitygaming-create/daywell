@@ -13,6 +13,10 @@
  *   routineLogs { id: "YYYY-MM-DD|routineId", date, routineId, value, target }   (target = snapshot at the time)
  *   wins        { id, title, date, category, note, image: Blob|null }
  *   trackers    { id, name, unit, direction: "down"|"up", start, goal, milestone, show: {...}, entries: [{id,date,value,note}] }
+ *   Added in DB version 4 (fields are described in braindump.js and home.js):
+ *   notes, moods, checkins, photos
+ *   days.tasks[] may also have top: true (one of the day's top three).
+ *   events may also have endDate and endTime.
  *
  * Migration rule: never rename or delete fields in place. Add a new DB_VERSION
  * step in onupgradeneeded, and keep normalize functions in app.js tolerant of old records.
@@ -20,8 +24,10 @@
 const DB = (() => {
   const NAME = 'daywell';
   // v2: adds "events" (calendar). v3: adds goals, routines, wins stores. Existing stores are never touched.
-  const DB_VERSION = 3;
+  // v4: adds brain dump, moods, check-ins and banner photos. Same rule: only new stores.
+  const DB_VERSION = 4;
   const V3_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers'];
+  const V4_STORES = ['notes', 'moods', 'checkins', 'photos'];
   let dbPromise = null;
 
   function open() {
@@ -34,7 +40,7 @@ const DB = (() => {
         if (!db.objectStoreNames.contains('ink')) db.createObjectStore('ink', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
         if (!db.objectStoreNames.contains('events')) db.createObjectStore('events', { keyPath: 'id' });
-        for (const name of V3_STORES) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
+        for (const name of [...V3_STORES, ...V4_STORES]) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
       };
       req.onsuccess = () => {
         const db = req.result;
@@ -72,7 +78,49 @@ const DB = (() => {
     }
   }
 
+  // One-time copy of everything as it was before the v11 redesign, in a separate database
+  // that the app never edits. It can be saved as a backup file from Backup & storage.
+  const OLD_STORES = ['days', 'ink', 'settings', 'events', ...V3_STORES];
+  function safetyDb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('daywell-safety', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('copies', { keyPath: 'id' });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function safetyRead() {
+    const db = await safetyDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const r = db.transaction('copies').objectStore('copies').get('before-v11');
+        r.onsuccess = () => resolve(r.result || null); r.onerror = () => reject(r.error);
+      });
+    } finally { db.close(); }
+  }
+  async function safetyCopy() {
+    if (await safetyRead()) return;
+    const stores = {};
+    // One transaction, so the copy is a single consistent moment.
+    const db = await open();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(OLD_STORES);
+      for (const s of OLD_STORES) { const r = tx.objectStore(s).getAll(); r.onsuccess = () => { stores[s] = r.result; }; }
+      tx.oncomplete = resolve; tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+    const rec = { id: 'before-v11', at: new Date().toISOString(), empty: !OLD_STORES.some(s => stores[s].length), stores };
+    const sdb = await safetyDb();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = sdb.transaction('copies', 'readwrite');
+        tx.objectStore('copies').put(rec);
+        tx.oncomplete = resolve; tx.onerror = tx.onabort = () => reject(tx.error);
+      });
+    } finally { sdb.close(); }
+  }
+
   return {
+    safetyCopy, safetyRead,
     get: (store, key) => run(store, 'readonly', tx => tx.objectStore(store).get(key)),
     put: (store, value) => run(store, 'readwrite', tx => tx.objectStore(store).put(value)),
     remove: (store, key) => run(store, 'readwrite', tx => tx.objectStore(store).delete(key)),

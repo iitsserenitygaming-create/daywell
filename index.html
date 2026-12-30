@@ -7,13 +7,14 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Daywell">
-  <meta name="theme-color" content="#f7f1e8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1d1916" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fbe3ea">
   <title>Daywell</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon-192.png">
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="theme.css">
 </head>
 <body class="locked">
   <!-- Passcode lock screen (shown only if you turn the lock on) -->
@@ -32,15 +33,18 @@
   </div>
 
   <div id="app">
-    <!-- Sidebar: Today, calendar, recent pages, settings -->
+    <!-- Sidebar: sections (drawn by settings.js), page finder, version -->
     <aside id="sidebar" aria-label="Navigation">
       <div class="sidebar-head">
         <span class="brand">Daywell</span>
         <button class="icon-btn only-narrow" id="closeSidebar" aria-label="Close menu">✕</button>
       </div>
 
-      <button class="today-link" id="sideToday">☀︎ Today</button>
+      <button type="button" class="pill-btn" id="quickBtn">Quick add</button>
+      <nav id="navList" aria-label="Sections"></nav>
 
+      <details id="pagesBox">
+        <summary>Find a journal page</summary>
       <section class="calendar" aria-label="Calendar">
         <div class="cal-head">
           <button class="icon-btn" id="calPrev" aria-label="Previous month">‹</button>
@@ -54,11 +58,12 @@
         <h3>Recent pages</h3>
         <ul id="recentList"></ul>
       </section>
+      </details>
 
       <div class="sidebar-foot">
-        <button class="text-btn" id="openTopics">Edit topics</button>
-        <button class="text-btn" id="openBackup">Backup &amp; storage</button>
-        <button class="text-btn" id="openLock">Passcode lock</button>
+        <button class="text-btn" id="openTopics" hidden>Edit topics</button>
+        <button class="text-btn" id="openBackup" hidden>Backup &amp; storage</button>
+        <button class="text-btn" id="openLock" hidden>Passcode lock</button>
         <button class="text-btn" id="lockNow" hidden>🔒 Lock now</button>
         <span class="muted small" id="appVersion"></span>
       </div>
@@ -67,7 +72,7 @@
 
     <main>
       <header class="topbar">
-        <button class="icon-btn" id="menuBtn" aria-label="Menu">☰</button>
+        <button class="icon-btn" id="menuBtn" aria-label="Menu"></button>
         <button class="icon-btn day-nav" id="prevDay" aria-label="Previous day">‹</button>
         <div class="day-title">
           <h1 id="dayTitle"></h1>
@@ -75,18 +80,36 @@
         </div>
         <button class="icon-btn day-nav" id="nextDay" aria-label="Next day">›</button>
         <button class="pill-btn day-nav" id="todayBtn" hidden>Today</button>
+        <button class="pill-btn ghost" id="focusBtn">Focus</button>
       </header>
 
       <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="write"><span class="tab-icon">✍︎</span>Write</button>
-        <button role="tab" data-tab="ink"><span class="tab-icon">✎</span>Ink</button>
-        <button role="tab" data-tab="tasks"><span class="tab-icon">☑︎</span>Tasks</button>
-        <button role="tab" data-tab="calendar"><span class="tab-icon">▦</span>Calendar</button>
-        <button role="tab" data-tab="journals"><span class="tab-icon">❏</span>Journals</button>
-        <button role="tab" data-tab="goals"><span class="tab-icon">✦</span>Goals</button>
-        <button role="tab" data-tab="routines"><span class="tab-icon">↻</span>Routines</button>
-        <button role="tab" data-tab="wins"><span class="tab-icon">★</span>Wins</button>
+        <button role="tab" data-tab="write">Write</button>
+        <button role="tab" data-tab="ink">Handwriting</button>
+        <button role="tab" data-tab="journals">Read back</button>
       </nav>
+
+      <!-- HOME: drawn by home.js -->
+      <section class="view scroll-view" id="view-home"></section>
+
+      <!-- BRAIN DUMP -->
+      <section class="view scroll-view" id="view-dump">
+        <div class="card dump-capture">
+          <textarea id="dumpText" placeholder="Get it out of your head. Use #tags if you like." aria-label="New thought"></textarea>
+          <div class="dialog-actions wrap">
+            <button type="button" class="pill-btn" id="dumpSave">Save</button>
+            <label class="pill-btn ghost"><span id="dumpPhotoLabel">Add photo</span><input type="file" id="dumpPhoto" accept="image/*" hidden></label>
+          </div>
+        </div>
+        <div class="dump-tools">
+          <input type="search" id="dumpSearch" placeholder="Search your brain dump" aria-label="Search your brain dump" autocomplete="off">
+          <div class="status-filter" id="dumpTags" style="margin-top:10px"></div>
+        </div>
+        <div id="dumpList"></div>
+      </section>
+
+      <!-- SETTINGS: drawn by settings.js -->
+      <section class="view scroll-view" id="view-settings"></section>
 
       <!-- WRITE: Apple Pencil Scribble turns handwriting into text -->
       <section class="view" id="view-write">
@@ -179,10 +202,12 @@
           <button class="icon-btn" id="calNextMonth" aria-label="Next month">›</button>
           <h2 id="calMainTitle"></h2>
           <span class="spacer"></span>
-          <button class="pill-btn ghost" id="calTypesBtn">Types</button>
+          <div class="seg" id="calViews" role="group" aria-label="Calendar view"></div>
           <button class="pill-btn" id="calAddBtn">+ Add</button>
         </div>
-        <div class="cal-layout">
+        <details class="cal-show"><summary id="calShowLabel">Choose what shows</summary><div class="status-filter" id="calShowList"></div><button type="button" class="text-btn" id="calTypesBtn">Edit types</button></details>
+        <div class="cal-layout" id="calLayout" data-view="month">
+          <div id="calAlt"></div>
           <div class="month-grid" id="monthGrid"></div>
           <aside class="cal-side">
             <div class="card" id="calDayPanel"></div>
@@ -308,6 +333,8 @@
         <label class="pill-btn ghost">Import backup<input type="file" id="importInput" accept=".json,application/json" hidden></label>
         <button class="pill-btn ghost" value="close">Close</button>
       </div>
+      <p class="small muted" id="safetyInfo"></p>
+      <button type="button" class="text-btn" id="safetyBtn" hidden>Save my pre-redesign copy as a file</button>
       <p class="small" id="backupMsg"></p>
     </form>
   </dialog>
@@ -360,7 +387,11 @@
       <label class="field">Title (optional)<input id="evTitle" type="text" maxlength="120"></label>
       <div class="field-row">
         <label class="field">Date<input type="date" id="evDate" required></label>
-        <label class="field">Time (optional)<input type="time" id="evTime"></label>
+        <label class="field">Last day (if longer)<input type="date" id="evEndDate"></label>
+      </div>
+      <div class="field-row">
+        <label class="field">Starts (blank = all day)<input type="time" id="evTime"></label>
+        <label class="field">Ends (optional)<input type="time" id="evEndTime"></label>
       </div>
       <label class="field">Repeats<select id="evRepeat"></select></label>
       <label class="field" id="evUntilWrap">Repeat until (optional)<input type="date" id="evUntil"></label>
@@ -396,7 +427,56 @@
     </form>
   </dialog>
 
+  <!-- Quick add -->
+  <dialog id="quickDialog">
+    <div class="dialog-body">
+      <h2 id="quickTitle">Quick add</h2>
+      <div class="quick-grid" id="quickGrid"></div>
+      <form id="quickForm" class="dialog-body" style="padding:0" autocomplete="off" hidden>
+        <label class="field">In a few words<textarea id="qText" rows="3"></textarea></label>
+        <label class="field" id="qDateWrap">Day<input type="date" id="qDate"></label>
+        <p class="small error-text" id="qMsg"></p>
+        <div class="dialog-actions wrap">
+          <button type="submit" class="pill-btn">Save</button>
+          <button type="button" class="pill-btn ghost" id="qCancel">Back</button>
+        </div>
+      </form>
+      <form method="dialog" class="dialog-actions"><button class="text-btn" value="close">Close</button></form>
+    </div>
+  </dialog>
+
+  <!-- Home: banner picture -->
+  <dialog id="tileDialog">
+    <form method="dialog" class="dialog-body">
+      <h2>Banner picture</h2>
+      <div class="dialog-actions wrap">
+        <label class="pill-btn">Choose a photo<input type="file" id="tilePhoto" accept="image/*" hidden></label>
+        <button type="button" class="pill-btn ghost" id="tileReset">Use Daywell’s art</button>
+        <button class="pill-btn ghost" value="close">Close</button>
+      </div>
+      <p class="small" id="tileMsg"></p>
+    </form>
+  </dialog>
+
+  <!-- Brain dump: open one -->
+  <dialog id="noteDialog">
+    <form method="dialog" class="dialog-body" autocomplete="off">
+      <h2>Brain dump</h2>
+      <textarea id="ndText" rows="6" aria-label="Your thought"></textarea>
+      <p class="small" id="ndMsg"></p>
+      <div class="dialog-actions wrap">
+        <button type="button" class="pill-btn" id="ndSave">Save</button>
+        <button type="button" class="pill-btn ghost" id="ndTask">Make it a task</button>
+        <label class="pill-btn ghost"><span id="ndPhotoLabel">Add photo</span><input type="file" id="ndPhoto" accept="image/*" hidden></label>
+        <button type="button" class="pill-btn ghost" id="ndArchive">Archive</button>
+        <button type="button" class="pill-btn ghost danger" id="ndDelete">Delete</button>
+        <button class="pill-btn ghost" value="close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="util.js"></script>
+  <script src="art.js"></script>
   <script src="db.js"></script>
   <script src="lock.js"></script>
   <script src="ink.js"></script>
@@ -588,6 +668,10 @@
   <script src="goals.js"></script>
   <script src="routines.js"></script>
   <script src="wins.js"></script>
+  <script src="home.js"></script>
+  <script src="braindump.js"></script>
+  <script src="quickadd.js"></script>
+  <script src="settings.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

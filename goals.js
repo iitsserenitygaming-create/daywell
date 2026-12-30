@@ -459,5 +459,5 @@ DW.goals = (() => {
     window.addEventListener('resize', layoutSoon);
   }
 
-  return { init, show, render, reload: async () => { g.loaded = false; await load(); } };
+  return { init, show, render, add: () => openPinEditor(null), reload: async () => { g.loaded = false; await load(); } };
 })();

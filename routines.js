@@ -113,14 +113,14 @@ DW.routines = (() => {
     }
     const have = new Set(r.list.map(x => x.name.toLowerCase()));
     const more = STARTERS.filter(s => !have.has(s.name.toLowerCase()));
-    $('#routineList').replaceChildren(
+    $('#routineList').replaceChildren(...[
       daily.length ? el('h2', { class: 'section-head', text: isToday ? 'Every day' : `Every day · ${shortDate(r.date)}` }) : null,
       ...daily.map(card),
       weekly.length ? el('h2', { class: 'section-head', text: 'This week' }) : null,
       ...weekly.map(card),
       more.length ? el('h2', { class: 'section-head', text: 'Quick add' }) : null,
       more.length ? el('div', { class: 'suggest-row left' }, more.map(starterBtn)) : null,
-    );
+    ].filter(Boolean)); // replaceChildren would print an empty item as "null"
   }
 
   function renderSummary(daily, weekly) {
@@ -345,5 +345,30 @@ DW.routines = (() => {
     $('#rtDown').addEventListener('click', () => move(1));
   }
 
-  return { init, show, summaryFor, reload: async () => { r.loaded = false; await load(); } };
+  // For Home: every routine with its value for one day.
+  async function forDay(date) {
+    if (!r.loaded) await load();
+    const logs = new Map((await DB.range('routineLogs', date + '|', date + '|\uffff')).map(l => [l.routineId, Number(l.value) || 0]));
+    return active().map(rt => {
+      const day = logs.get(rt.id) || 0;
+      return { rt, day, done: day >= (rt.kind === 'check' ? 1 : rt.target) };
+    });
+  }
+  // Add (or subtract) from a day. Reads the saved value first and runs one at a time, so quick taps all count.
+  let logQueue = Promise.resolve();
+  function log(id, date, delta) {
+    const job = logQueue.then(async () => {
+      const rt = r.list.find(x => x.id === id);
+      const cur = await DB.get('routineLogs', logId(date, id));
+      await setValue(rt, date, (cur ? Number(cur.value) || 0 : 0) + delta);
+    });
+    logQueue = job.catch(() => {});
+    return job;
+  }
+  const create = async (x) => {
+    if (!r.loaded) await load();
+    await saveRoutine(norm({ ...x, id: uid(), order: Math.max(-1, ...r.list.map(y => y.order)) + 1 }));
+  };
+
+  return { init, show, summaryFor, forDay, log, create, add: () => openEditor(null), reload: async () => { r.loaded = false; await load(); } };
 })();

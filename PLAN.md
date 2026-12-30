@@ -1,0 +1,33 @@
+# Daywell: redesign plan
+
+Daywell is a web app (HTML, CSS, JavaScript, no build step) installed on the iPad Home Screen.
+All data stays in the iPad's own storage (IndexedDB). There is no server and no account.
+
+## Rules that protect saved data
+- Never rename or delete a stored field or store. New features only add stores (see `db.js`).
+- Handwriting (`ink`) is separate from text and tasks, so editing one can't damage the other.
+- Handwriting is saved at exact positions, so the Ink page must never get narrower.
+- One owner per record. Home, Calendar and Quick Add read or call the owning section; they never keep copies.
+- Before the redesign first runs, everything is copied once to a separate database (`daywell-safety`).
+- When any app file changes, bump `VERSION` in `sw.js` and `APP_VERSION` in `app.js`.
+
+## Files
+| File | Job |
+|---|---|
+| `theme.js`, `theme.css`, `art.js` | Colors, fonts, light/dark, icons, banner art |
+| `app.js` | Startup, saving, journal days, tasks, backup, lock |
+| `settings.js` | Sidebar sections and the Settings page |
+| `home.js`, `quickadd.js`, `braindump.js` | Home page, Quick Add, Brain Dump |
+| `ink.js`, `write.js`, `journals.js` | Handwriting, typed pages, reading back |
+| `calendar.js`, `goals.js`, `routines.js`, `wins.js` | Those sections |
+
+## Phases
+1. **Foundation (v11, built):** design, sidebar, home, calendar views, Quick Add, Brain Dump, safety copy.
+2. **Everyday wellness:** hydration, food diary, recipes, groceries, fitness, weight, fuller habits and mood.
+3. **Personal growth:** page-turning Vision Book, Vision vs. Reality, goal milestones, bucket list, book library.
+4. **Life management:** finances, subscriptions, Income Lab, Creator Studio, travel.
+5. **Polish:** exportable recaps, search everywhere, stickers and covers, performance.
+
+## Known limits
+- No reminders that pop up when Daywell is closed: that needs a server or a native app.
+- Time zones are not handled yet.

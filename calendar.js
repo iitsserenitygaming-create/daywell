@@ -14,6 +14,19 @@ DW.calendar = (() => {
     { key: 'life', label: 'Life event', icon: '🎉', color: '#16a34a' },
     { key: 'reminder', label: 'Remember', icon: '📌', color: '#64748b' },
   ];
+  // Added in v11. People who already have saved types get these once, after their own.
+  const NEW_KINDS = [
+    { key: 'work', label: 'Work', icon: '💼', color: '#64748b' },
+    { key: 'layover', label: 'Layover', icon: '🛏️', color: '#8b5cf6' },
+    { key: 'travel', label: 'Travel day', icon: '✈️', color: '#0284c7' },
+    { key: 'dayoff', label: 'Day off', icon: '🌷', color: '#16a34a' },
+    { key: 'fitness', label: 'Fitness', icon: '🏋🏾‍♀️', color: '#0d9488' },
+    { key: 'social', label: 'Social', icon: '🥂', color: '#db2777' },
+    { key: 'content', label: 'Content creation', icon: '🎬', color: '#8b5cf6' },
+    { key: 'money', label: 'Money deadline', icon: '💵', color: '#16a34a' },
+    { key: 'birthday', label: 'Birthday', icon: '🎂', color: '#e11d48' },
+  ];
+  const VIEWS = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['agenda', 'Agenda']];
   const COLORS = [
     ['#c0643f', 'Clay'], ['#e11d48', 'Rose'], ['#db2777', 'Pink'], ['#8b5cf6', 'Purple'],
     ['#0284c7', 'Blue'], ['#0d9488', 'Teal'], ['#16a34a', 'Green'], ['#d97706', 'Amber'], ['#64748b', 'Slate'],
@@ -27,7 +40,10 @@ DW.calendar = (() => {
 
   const cal = {
     hooks: null,
-    kinds: DEFAULT_KINDS.map(k => ({ ...k, archived: false })),
+    view: localStorage.getItem('daywell.calView') || 'month',
+    hidden: [],      // types (and '@tasks', '@wins') switched off in the calendar
+    wins: [],
+    kinds: [...DEFAULT_KINDS, ...NEW_KINDS].map(k => ({ ...k, archived: false })),
     events: [],
     month: null,     // Date: first of shown month
     selected: null,  // "YYYY-MM-DD"
@@ -45,6 +61,8 @@ DW.calendar = (() => {
       date: DW.isDayId(e.date) ? e.date : DW.todayId(),
       time: typeof e.time === 'string' ? e.time : '',
       repeat: REPEATS.some(r => r[0] === e.repeat) ? e.repeat : 'none',
+      endDate: DW.isDayId(e.endDate) && e.endDate > e.date ? e.endDate : '',
+      endTime: typeof e.endTime === 'string' ? e.endTime : '',
       until: DW.isDayId(e.until) ? e.until : '',
       skips: Array.isArray(e.skips) ? e.skips.filter(DW.isDayId) : [],
       notes: typeof e.notes === 'string' ? e.notes : '',
@@ -53,17 +71,22 @@ DW.calendar = (() => {
   }
 
   async function load() {
-    const [kindsRec, events] = await Promise.all([DB.get('settings', 'eventKinds'), DB.all('events')]);
+    const [kindsRec, events, filters, wins] = await Promise.all([DB.get('settings', 'eventKinds'), DB.all('events'), DB.get('settings', 'calFilters'), DB.all('wins')]);
+    cal.hidden = filters && Array.isArray(filters.hidden) ? filters.hidden : [];
+    cal.wins = wins;
     if (kindsRec && Array.isArray(kindsRec.list) && kindsRec.list.length) {
       cal.kinds = kindsRec.list.filter(k => k && typeof k.key === 'string').map(k => ({
         key: k.key, label: k.label || 'Untitled', icon: k.icon || '📌', color: k.color || '#64748b', archived: !!k.archived,
       }));
+      if (!(kindsRec.schema >= 2)) {
+        for (const k of NEW_KINDS) if (!cal.kinds.some(x => x.key === k.key)) cal.kinds.push({ ...k, archived: false });
+      }
     }
     cal.events = (events || []).map(normalizeEvent);
     cal.loaded = true;
   }
 
-  const saveKinds = () => DB.put('settings', { key: 'eventKinds', schema: 1, list: cal.kinds });
+  const saveKinds = () => DB.put('settings', { key: 'eventKinds', schema: 2, list: cal.kinds });
   const kindOf = (key) => cal.kinds.find(k => k.key === key) || FALLBACK_KIND;
   const activeKinds = () => cal.kinds.filter(k => !k.archived);
   const titleOf = (ev) => ev.title.trim() || kindOf(ev.kind).label;
@@ -107,7 +130,16 @@ DW.calendar = (() => {
 
   function entries(from, to) {
     const out = [];
-    for (const ev of cal.events) for (const date of occurrences(ev, from, to)) out.push({ ev, date });
+    for (const ev of cal.events) {
+      // An event can last several days: find starts early enough, then list each day it covers.
+      const span = ev.endDate ? Math.round((DW.dateOf(ev.endDate) - DW.dateOf(ev.date)) / 86400000) : 0;
+      for (const start of occurrences(ev, DW.addDays(from, -span), to)) {
+        for (let i = 0; i <= span; i++) {
+          const date = DW.addDays(start, i);
+          if (date >= from && date <= to) out.push({ ev, date, start, part: span ? `${i + 1}/${span + 1}` : '' });
+        }
+      }
+    }
     return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1
       : (a.ev.time || '99') < (b.ev.time || '99') ? -1 : (a.ev.time || '99') > (b.ev.time || '99') ? 1
       : titleOf(a.ev).localeCompare(titleOf(b.ev))));
@@ -119,22 +151,108 @@ DW.calendar = (() => {
     return el('button', {
       class: 'echip' + (full ? ' full' : ''), style: `--c:${k.color}`, type: 'button',
       title: titleOf(entry.ev),
-      onclick: (e) => { e.stopPropagation(); openEditor(entry.ev, entry.date); },
+      onclick: (e) => { e.stopPropagation(); openEditor(entry.ev, entry.start); },
     }, [
       el('span', { class: 'echip-icon', text: k.icon }),
       el('span', { class: 'echip-text' }, [
-        entry.ev.time ? el('span', { class: 'echip-time', text: DW.fmtTime(entry.ev.time) + ' ' }) : null,
+        entry.ev.time ? el('span', { class: 'echip-time', text: DW.fmtTime(entry.ev.time) + (full && entry.ev.endTime ? ' – ' + DW.fmtTime(entry.ev.endTime) : '') + ' ' }) : null,
         titleOf(entry.ev),
+        entry.part ? el('span', { class: 'echip-rep', text: ` (${entry.part})` }) : null,
         full && entry.ev.repeat !== 'none' ? el('span', { class: 'echip-rep', text: ' ↻' }) : null,
       ]),
     ]);
+  }
+
+  // ---------- what shows on the calendar ----------
+  const shown = (key) => !cal.hidden.includes(key);
+  const visible = (from, to) => entries(from, to).filter(e => shown(e.ev.kind));
+  // Tasks and wins are read from their own sections, never copied, so nothing is duplicated.
+  function linked(id, full) {
+    const row = (icon, title, color, fn) => el('button', { type: 'button', class: 'echip' + (full ? ' full' : ''), style: `--c:${color}`, title,
+      onclick: (e) => { e.stopPropagation(); fn(); } }, [el('span', { class: 'echip-icon', text: icon }), el('span', { class: 'echip-text', text: title })]);
+    return [
+      ...(shown('@tasks') ? cal.hooks.tasksFor(id).map(t => row(t.done ? '✓' : '○', t.title || 'Untitled', 'var(--accent)', () => cal.hooks.openDay(id, 'tasks'))) : []),
+      ...(shown('@wins') ? cal.wins.filter(w => w.date === id).map(w => row('🏆', w.title || 'A win', '#d97706', () => cal.hooks.openWins())) : []),
+    ];
+  }
+
+  async function toggleShown(key) {
+    cal.hidden = shown(key) ? cal.hidden.concat(key) : cal.hidden.filter(k => k !== key);
+    render();
+    try { await DB.put('settings', { key: 'calFilters', schema: 1, hidden: cal.hidden }); } catch (err) { alert('Not saved: ' + errText(err)); }
+  }
+
+  function renderControls() {
+    $('#calViews').replaceChildren(...VIEWS.map(([v, label]) => el('button', { type: 'button', 'aria-pressed': String(cal.view === v), text: label, onclick: () => setView(v) })));
+    const pill = (key, text) => el('button', { type: 'button', class: 'filter-pill', 'aria-pressed': String(shown(key)), text, onclick: () => toggleShown(key) });
+    $('#calShowList').replaceChildren(pill('@tasks', '☑︎ Tasks'), pill('@wins', '🏆 Wins'), ...activeKinds().map(k => pill(k.key, `${k.icon} ${k.label}`)));
+    const off = cal.hidden.filter(k => k[0] === '@' || activeKinds().some(x => x.key === k)).length;
+    $('#calShowLabel').textContent = off ? `Showing some categories (${off} hidden)` : 'Choose what shows';
+  }
+
+  function setView(v) {
+    cal.view = v;
+    localStorage.setItem('daywell.calView', v);
+    // Coming from another month: start the closer views there, not on an off-screen day.
+    if (cal.month && cal.selected && !cal.selected.startsWith(DW.idOf(cal.month).slice(0, 7))) cal.selected = DW.idOf(cal.month);
+    render();
+  }
+
+  const weekFrom = (id) => DW.addDays(id, -DW.dateOf(id).getDay());
+  function dayRow(id) {
+    const d = DW.dateOf(id);
+    const items = visible(id, id).map(e => chip(e, true)).concat(linked(id, true));
+    return el('div', { class: 'week-day' + (id === DW.todayId() ? ' now' : '') }, [
+      el('button', { type: 'button', 'aria-label': 'Open ' + DW.longDate(id), onclick: () => { cal.selected = id; setMonthTo(id); setView('day'); } }, [
+        d.toLocaleDateString(undefined, { weekday: 'short' }), el('b', { text: String(d.getDate()) }), d.toLocaleDateString(undefined, { month: 'short' })]),
+      el('div', { class: 'echip-list' }, items.length ? items : el('p', { class: 'muted small', text: 'Open' })),
+      el('button', { class: 'madd', type: 'button', text: '+', 'aria-label': 'Add on ' + DW.longDate(id), onclick: () => openKindPicker(id) }),
+    ]);
+  }
+  const setMonthTo = (id) => { const d = DW.dateOf(id); cal.month = new Date(d.getFullYear(), d.getMonth(), 1); };
+
+  function renderAlt() {
+    const box = $('#calAlt');
+    if (cal.view === 'week') {
+      const s = weekFrom(cal.selected);
+      box.replaceChildren(el('div', { class: 'week-list' }, Array.from({ length: 7 }, (_, i) => dayRow(DW.addDays(s, i)))));
+    } else if (cal.view === 'agenda') {
+      const days = Array.from({ length: 30 }, (_, i) => DW.addDays(cal.selected, i))
+        .filter(id => visible(id, id).length || linked(id, true).length);
+      box.replaceChildren(el('div', { class: 'week-list' }, days.length ? days.map(dayRow) : el('p', { class: 'empty-state', text: 'Nothing planned in these 30 days.' })));
+    } else if (cal.view === 'year') {
+      const y = cal.month.getFullYear(), today = DW.todayId();
+      const busy = new Set(visible(`${y}-01-01`, `${y}-12-31`).map(e => e.date));
+      box.replaceChildren(el('div', { class: 'year-grid' }, Array.from({ length: 12 }, (_, m) => {
+        const first = new Date(y, m, 1), n = new Date(y, m + 1, 0).getDate();
+        return el('button', { type: 'button', class: 'year-month', onclick: () => { cal.month = first; cal.selected = DW.idOf(first); setView('month'); } }, [
+          el('h3', { text: first.toLocaleDateString(undefined, { month: 'long' }) }),
+          el('div', { class: 'year-days' }, [...Array.from({ length: first.getDay() }, () => el('span')), ...Array.from({ length: n }, (_, i) => {
+            const id = DW.idOf(new Date(y, m, i + 1));
+            return el('span', { class: id === today ? 'now' : busy.has(id) ? 'has' : '', text: String(i + 1) });
+          })]),
+        ]);
+      })));
+    } else box.replaceChildren();
+  }
+
+  function titleText() {
+    if (cal.view === 'day') return DW.longDate(cal.selected);
+    if (cal.view === 'year') return String(cal.month.getFullYear());
+    if (cal.view === 'week') { const s = weekFrom(cal.selected); return `${DW.shortDate(s)} – ${DW.shortDate(DW.addDays(s, 6))}`; }
+    if (cal.view === 'agenda') return `${DW.shortDate(cal.selected)} – ${DW.shortDate(DW.addDays(cal.selected, 29))}`;
+    return DW.monthTitle(cal.month);
   }
 
   function render() {
     if (!cal.loaded) return;
     if (!cal.month) { const t = DW.dateOf(DW.todayId()); cal.month = new Date(t.getFullYear(), t.getMonth(), 1); }
     if (!cal.selected) cal.selected = DW.todayId();
-    $('#calMainTitle').textContent = DW.monthTitle(cal.month);
+    if (!VIEWS.some(v => v[0] === cal.view)) cal.view = 'month';
+    $('#calLayout').dataset.view = cal.view;
+    $('#calMainTitle').textContent = titleText();
+    renderControls();
+    renderAlt();
     renderMonth();
     renderDayPanel();
     renderUpcoming();
@@ -154,12 +272,12 @@ DW.calendar = (() => {
     const weeks = Math.ceil((lastOfMonth.getDate() + m.getDay()) / 7);
     const from = DW.idOf(start);
     const to = DW.addDays(from, weeks * 7 - 1);
-    const all = entries(from, to);
+    const all = visible(from, to);
     const today = DW.todayId();
     for (let i = 0; i < weeks * 7; i++) {
       const id = DW.addDays(from, i);
       const d = DW.dateOf(id);
-      const items = all.filter(e => e.date === id);
+      const items = all.filter(e => e.date === id).map(e => chip(e, false)).concat(linked(id, false));
       const cls = ['mcell',
         d.getMonth() !== m.getMonth() ? 'other' : '',
         id === today ? 'today' : '',
@@ -171,7 +289,7 @@ DW.calendar = (() => {
           cal.hooks.hasPage(id) ? el('span', { class: 'mjournal', title: 'Journal written', text: '✎' }) : null,
           el('button', { class: 'madd', type: 'button', text: '+', 'aria-label': 'Add on ' + DW.longDate(id), onclick: (e) => { e.stopPropagation(); openKindPicker(id); } }),
         ]),
-        ...items.slice(0, 3).map(e => chip(e, false)),
+        ...items.slice(0, 3),
         items.length > 3 ? el('button', { class: 'more-link', type: 'button', text: `+${items.length - 3} more`, onclick: (e) => { e.stopPropagation(); select(id); } }) : null,
       ]);
       grid.append(cell);
@@ -190,7 +308,7 @@ DW.calendar = (() => {
     const id = cal.selected;
     const token = ++panelToken;
     const panel = $('#calDayPanel');
-    const items = entries(id, id);
+    const items = visible(id, id);
     let day = null;
     try { day = await cal.hooks.getDay(id); } catch (_) { /* show the rest anyway */ }
     let routineDone = [];
@@ -202,7 +320,7 @@ DW.calendar = (() => {
     const hasInk = cal.hooks.hasInk(id);
     const tasks = day ? day.tasks : [];
 
-    panel.replaceChildren(
+    panel.replaceChildren(...[
       el('div', { class: 'cal-day-head' }, [
         el('div', {}, [el('h2', { text: DW.longDate(id) }), el('span', { class: 'muted small', text: DW.relDay(id) })]),
         el('button', { class: 'pill-btn', type: 'button', text: '+ Add', onclick: () => openKindPicker(id) }),
@@ -235,12 +353,12 @@ DW.calendar = (() => {
 
       routineDone.length ? el('h3', { class: 'panel-label', text: 'Routines' }) : null,
       routineDone.length ? el('div', { class: 'chips small-chips' }, routineDone.map(n => el('span', { class: 'chip static', text: n }))) : null,
-    );
+    ].filter(Boolean)); // replaceChildren would print an empty item as "null"
   }
 
   function renderUpcoming() {
     const today = DW.todayId();
-    const list = entries(today, DW.addDays(today, 60)).slice(0, 12);
+    const list = visible(today, DW.addDays(today, 60)).slice(0, 12);
     const box = $('#calUpcoming');
     box.replaceChildren(
       el('h3', { class: 'panel-label', text: 'Coming up (next 60 days)' }),
@@ -261,9 +379,10 @@ DW.calendar = (() => {
   }
 
   function stepMonth(n) {
-    cal.month = new Date(cal.month.getFullYear(), cal.month.getMonth() + n, 1);
-    renderMonth();
-    $('#calMainTitle').textContent = DW.monthTitle(cal.month);
+    const jump = { day: 1, week: 7, agenda: 30 }[cal.view];
+    if (jump) { cal.selected = DW.addDays(cal.selected, n * jump); setMonthTo(cal.selected); render(); return; }
+    cal.month = new Date(cal.month.getFullYear() + (cal.view === 'year' ? n : 0), cal.month.getMonth() + (cal.view === 'year' ? 0 : n), 1);
+    render();
   }
 
   // ---------- add: type picker ----------
@@ -297,6 +416,8 @@ DW.calendar = (() => {
     $('#evTitle').placeholder = kindOf(rec.kind).label;
     $('#evDate').value = rec.date;
     $('#evTime').value = rec.time;
+    $('#evEndDate').value = rec.endDate;
+    $('#evEndTime').value = rec.endTime;
     $('#evRepeat').value = rec.repeat;
     $('#evUntil').value = rec.until;
     $('#evNotes').value = rec.notes;
@@ -321,6 +442,10 @@ DW.calendar = (() => {
     if (!ed) return;
     const date = $('#evDate').value;
     if (!DW.isDayId(date)) { $('#evMsg').textContent = '⚠︎ Pick a date.'; return; }
+    const endDate = $('#evEndDate').value;
+    if (endDate && endDate < date) { $('#evMsg').textContent = '⚠︎ The last day is before the first day.'; return; }
+    const time = $('#evTime').value || '', endTime = time ? $('#evEndTime').value || '' : '';
+    if (endTime && endTime < time && !(endDate > date)) { $('#evMsg').textContent = '⚠︎ The end time is before the start time.'; return; }
     const repeat = $('#evRepeat').value;
     const until = repeat !== 'none' && DW.isDayId($('#evUntil').value) ? $('#evUntil').value : '';
     if (until && until < date) { $('#evMsg').textContent = '⚠︎ “Repeat until” is before the start date.'; return; }
@@ -329,7 +454,9 @@ DW.calendar = (() => {
       kind: $('#evKind').value,
       title: $('#evTitle').value.trim(),
       date,
-      time: $('#evTime').value || '',
+      time,
+      endTime,
+      endDate,
       repeat,
       until,
       notes: $('#evNotes').value,
@@ -444,5 +571,12 @@ DW.calendar = (() => {
     $('#newKindName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addKind(); } });
   }
 
-  return { init, load, render, entries, occurrences, kindOf, titleOf };
+  // Wins can change in their own section, so re-read them when the calendar opens.
+  async function show() {
+    render();
+    try { cal.wins = await DB.all('wins'); render(); } catch (_) { /* keep what we have */ }
+  }
+  const focus = (id) => { cal.selected = id; setMonthTo(id); if (cal.view === 'year' || cal.view === 'agenda') cal.view = 'day'; };
+
+  return { init, load, show, focus, addOn: openKindPicker, render, entries, occurrences, kindOf, titleOf };
 })();

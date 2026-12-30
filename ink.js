@@ -41,12 +41,12 @@ class InkPad {
     this.sheetCount = -1;
 
     this._bind();
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.redrawAll());
+    DWTheme.onChange(() => this.redrawAll());
   }
 
   // Colors are stored by name so ink adapts to light/dark mode.
   static palette() {
-    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const dark = DWTheme.isDark();
     return {
       ink:    dark ? '#f1e9df' : '#2b2622',
       clay:   dark ? '#e8916c' : '#bf643f',
@@ -54,6 +54,8 @@ class InkPad {
       green:  dark ? '#7fcf9b' : '#3b8758',
       plum:   dark ? '#bb9ae6' : '#7a4fb0',
       yellow: dark ? '#e6c04a' : '#f2c230',
+      rose:   dark ? '#f29db8' : '#c4527a',
+      sage:   dark ? '#a5cdb0' : '#5f8f70',
     };
   }
   static color(name) { return InkPad.palette()[name] || InkPad.palette().ink; }
