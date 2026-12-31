@@ -6,7 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const APP_VERSION = 'v14 · Dec 30'; // keep in step with VERSION in sw.js
+  const APP_VERSION = 'v15 · Dec 30'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------

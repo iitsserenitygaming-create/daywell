@@ -6,7 +6,7 @@
  * Offline (or the network is too slow): use the saved copy.
  * When you change any app file, bump VERSION (and APP_VERSION in app.js).
  */
-const VERSION = 'daywell-v14';
+const VERSION = 'daywell-v15';
 const NETWORK_TIMEOUT_MS = 3000;
 const ASSETS = [
   './',

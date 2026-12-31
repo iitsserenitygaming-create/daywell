@@ -39,12 +39,15 @@ DW.visionReal = (() => {
       },
     });
   }
+  async function removeSpread(r) {
+    if (!(await DW.ask('Delete this spread?', `“${r.title}”, with its photos and words on both sides, will be gone for good.` + (r.winId ? ' The win you saved from it stays in My wins.' : '')))) return;
+    if (await attempt(async () => { await queue; await DB.remove('realities', r.id); await DW.vision.dropUnused([...r.vision.photos, ...r.reality.photos]); })) refresh();
+  }
   async function editVision(r) {
     DW.form({ title: 'The vision', value: { title: r.title, ...r.vision, photos: await load(r.vision.photos) },
       fields: [{ key: 'title', label: 'What I pictured', required: true }, { key: 'photos', label: 'Inspiration photos', type: 'photos' }, { key: 'why', label: 'Why I wanted it', type: 'textarea' },
         { key: 'madeOn', label: 'Date I pictured it', type: 'date', half: true }, { key: 'target', label: 'Hoping for it by', type: 'anydate', half: true }],
-      save: async ({ title, ...x }) => { const old = r.vision.photos; x.photos = await store(x.photos); await DB.put('realities', { ...r, title, vision: { ...r.vision, ...x } }); await DW.vision.dropUnused(old); await refresh(); },
-      removeText: 'Delete spread', remove: async () => { await DB.remove('realities', r.id); await DW.vision.dropUnused([...r.vision.photos, ...r.reality.photos]); await refresh(); } });
+      save: async ({ title, ...x }) => { const old = r.vision.photos; x.photos = await store(x.photos); await DB.put('realities', { ...r, title, vision: { ...r.vision, ...x } }); await DW.vision.dropUnused(old); await refresh(); } });
   }
   async function editReality(r) {
     const wins = (await DB.all('wins')).sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -127,7 +130,8 @@ DW.visionReal = (() => {
           ...part('reality', 'what', 'What happened', 'Tap to write'), ...part('reality', 'feel', 'How it felt', 'Tap to write'), ...part('reality', 'learned', 'What I learned', 'Tap to write'), ...part('reality', 'reflection', 'Looking back', 'Tap to write'),
           el('button', { type: 'button', class: 'text-btn', text: 'Photos & dates', 'aria-label': 'Edit the reality for ' + r.title, onclick: () => { flush(); editReality(r); } })]),
       ]),
-      el('div', { class: 'dialog-actions wrap' }, [el('button', { type: 'button', class: 'pill-btn ghost', text: 'Make a picture to share', onclick: () => { flush(); shareSpread(r); } }), win]),
+      el('div', { class: 'dialog-actions wrap' }, [el('button', { type: 'button', class: 'pill-btn ghost', text: 'Make a picture to share', onclick: () => { flush(); shareSpread(r); } }), win, el('span', { class: 'spacer' }),
+        el('button', { type: 'button', class: 'pill-btn ghost danger', text: 'Delete', 'aria-label': 'Delete the spread ' + r.title, onclick: () => { flush(); removeSpread(r); } })]),
     ]);
   }
   async function list(year) {

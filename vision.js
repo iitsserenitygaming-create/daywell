@@ -277,8 +277,19 @@ DW.vision = (() => {
     await dropUnused((p.items || []).map(i => i.photoId));
   }
 
+  // Only this year's book. Spreads, goals and other years are left alone.
+  async function removeBook() {
+    const photos = v.pages.flatMap(p => p.items.map(i => i.photoId));
+    for (const p of v.pages) await DB.remove('visionPages', p.id);
+    await DB.remove('visionBooks', String(v.year));
+    await dropUnused(photos);
+    v.at = 1; await load(); draw();
+  }
   function editCover() {
+    const n = v.pages.length;
     DW.form({
+      removeText: 'Delete whole book', removeAsk: [`Delete your whole ${v.year} book?`, `The cover and ${n === 1 ? 'its 1 page' : `all ${n} pages`} will be gone for good. Your Vision vs. Reality spreads and other years stay.`, 'Yes, delete the book'],
+      remove: n || v.book.schema ? removeBook : null,
       title: 'My cover', value: { color: 'rose', ...v.book },
       fields: [{ key: 'title', label: 'Title', placeholder: 'The life I am building' }, { key: 'name', label: 'Name or a few words', placeholder: 'By me' },
         { key: 'color', label: 'Color', type: 'pick', options: COVERS.map(c => [c[0], c[1]]), required: true }, { key: 'image', label: 'Photo', type: 'photo' }],

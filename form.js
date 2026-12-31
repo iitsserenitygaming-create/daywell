@@ -17,6 +17,16 @@
     return d;
   };
 
+  // "Are you sure?" with a clear Yes and No. Only tapping Yes gives true; closing it any other way means No.
+  DW.ask = (title, detail = '', yes = 'Yes, delete it', no = 'No, keep it') => new Promise((resolve) => {
+    let sure = false;
+    const keep = el('button', { type: 'button', class: 'pill-btn ghost', text: no, onclick: () => d.close() });
+    const d = DW.popup([el('h2', { text: title }), detail ? el('p', { style: 'margin:0;line-height:1.5', text: detail }) : null,
+      el('div', { class: 'dialog-actions wrap ask-actions' }, [el('button', { type: 'button', class: 'pill-btn ask-yes', text: yes, onclick: () => { sure = true; d.close(); } }), keep])].filter(Boolean), 'ask');
+    d.addEventListener('close', () => resolve(sure));
+    keep.focus();
+  });
+
   const numberOf = (text, label) => {
     if (text.trim() === '') return null;
     const n = Number(text);
@@ -112,7 +122,7 @@
     }];
   }
 
-  DW.form = ({ title, value = {}, fields, save, remove, removeText = 'Delete', saveText = 'Save' }) => {
+  DW.form = ({ title, value = {}, fields, save, remove, removeText = 'Delete', removeAsk = ['Are you sure?', 'This will be deleted for good.'], saveText = 'Save' }) => {
     const msg = el('p', { class: 'small error-text', 'aria-live': 'polite' });
     const parts = fields.filter(Boolean).map(f => [f, ...(MAKE[f.type] || basic)(f, value[f.key])]);
     const saveBtn = el('button', { type: 'submit', class: 'pill-btn', text: saveText });
@@ -135,7 +145,7 @@
       el('div', { class: 'dialog-actions wrap wide' }, [
         saveBtn, el('button', { type: 'button', class: 'pill-btn ghost', text: 'Cancel', onclick: () => d.close() }), el('span', { class: 'spacer' }),
         remove ? el('button', { type: 'button', class: 'pill-btn ghost danger', text: removeText, onclick: async () => {
-          if (!confirm('Delete this for good?')) return;
+          if (!(await DW.ask(...removeAsk))) return;
           try { await remove(); d.close(); } catch (err) { msg.textContent = '⚠︎ ' + errText(err); }
         } }) : null,
       ]),

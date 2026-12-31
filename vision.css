@@ -107,3 +107,6 @@ dialog.v-editor[open] { display: flex; flex-direction: column; animation: none; 
 .vr-live:empty::before { content: attr(data-hint); color: #85405a; opacity: .75; font-style: italic; }
 .vr-words { min-height: 44px !important; padding-block: 8px; }
 .vr-side .script.vr-live { align-self: stretch; padding-block: 8px; }
+.ve-btn.danger { color: var(--danger); }
+.ask-actions .pill-btn { flex: 1; min-height: 52px; }
+.ask-yes { background: var(--danger); color: var(--bg); }

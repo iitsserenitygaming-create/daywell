@@ -235,7 +235,7 @@ DW.visionEdit = (() => {
     d.querySelector('.ve-top').replaceChildren(
       el('button', { type: 'button', class: 'pill-btn', text: 'Done', onclick: async () => { finishInk(); const mine = s; await mine.queue; if (mine.failed && !confirm('Your last change couldn’t be saved. Close anyway?')) return; mine.d.close(); } }),
       btn('Undo', () => step(s.undo, s.redo), { disabled: !s.undo.length }), btn('Redo', () => step(s.redo, s.undo), { disabled: !s.redo.length }),
-      el('span', { class: 've-msg', 'aria-live': 'polite', text: s.page.chapter }), btn('Page…', pageMenu));
+      el('span', { class: 've-msg', 'aria-live': 'polite', text: s.page.chapter }), btn('Page…', pageMenu), btn('Delete page', removePage, { class: 've-btn danger' }));
     const bar = d.querySelector('.ve-tools');
     if (s.draw) {
       const sw = (c, label) => el('button', { type: 'button', class: 've-dot', style: `--c:${c}`, 'aria-label': label, 'aria-pressed': String(!s.pen.erase && s.pen.color === c), onclick: () => { s.pen.color = c; s.pen.erase = false; tools(); } });
@@ -321,6 +321,13 @@ DW.visionEdit = (() => {
     DW.form({ title: 'Paper', value: { paper: 'cream', pattern: 'plain', ...s.page }, fields: [{ key: 'paper', label: 'Color', type: 'pick', options: DW.vision.PAPERS, required: true }, { key: 'pattern', label: 'Lines', type: 'pick', options: [['plain', 'Plain'], ['lined', 'Lined'], ['dotted', 'Dotted'], ['squares', 'Grid']], required: true }],
       save: async (x) => change(() => Object.assign(s.page, x)) });
   }
+  async function removePage() {
+    const mine = s, n = V().state.pages.findIndex(p => p.id === s.page.id) + 1;
+    finishInk();
+    if (!(await DW.ask(`Delete page ${n}?`, 'The photos, words, stickers and handwriting on this page will be gone for good. Your other pages stay.'))) return;
+    await mine.queue;
+    if (await attempt(() => V().removePage(mine.page)) && s === mine) mine.d.close();
+  }
   function pageMenu() {
     const pages = () => V().state.pages, idx = () => pages().findIndex(p => p.id === s.page.id);
     const msg = el('p', { class: 'small', 'aria-live': 'polite', text: `Page ${idx() + 1} of ${pages().length}` });
@@ -329,7 +336,6 @@ DW.visionEdit = (() => {
     name.addEventListener('change', () => { if (name.value.trim()) { s.page.chapter = name.value.trim(); save(); tools(); } });
     const d = DW.popup([el('h2', { text: 'This page' }), msg, el('label', { class: 'field' }, ['Chapter', name]),
       el('div', { class: 'dialog-actions wrap' }, [el('button', { type: 'button', class: 'pill-btn ghost', text: '‹ Move earlier', onclick: () => move(-1) }), el('button', { type: 'button', class: 'pill-btn ghost', text: 'Move later ›', onclick: () => move(1) }),
-        el('button', { type: 'button', class: 'pill-btn ghost danger', text: 'Delete page', onclick: async () => { if (!confirm('Delete this page and everything on it?')) return; await s.queue; if (await attempt(() => V().removePage(s.page))) { d.close(); s.d.close(); } } }),
         el('button', { type: 'button', class: 'pill-btn', text: 'Close', onclick: () => d.close() })])]);
   }
 
