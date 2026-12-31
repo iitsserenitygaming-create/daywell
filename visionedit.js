@@ -251,7 +251,7 @@ DW.visionEdit = (() => {
     const layer = (dir) => change(() => { const a = s.page.items, i = a.indexOf(it), j = Math.max(0, Math.min(a.length - 1, i + dir)); a.splice(i, 1); a.splice(j, 0, it); });
     bar.replaceChildren(...[
       ...(it.type === 'photo' ? [btn(it.photoId ? 'Change' : 'Add photo', () => photoChoice(it)), it.photoId ? btn('Crop', () => crop(it)) : null, btn('Style', () => photoStyle(it))]
-        : it.type === 'text' ? [btn('Edit words', () => editText(it))] : [btn('Color', () => pick('Sticker color', V().COLORS, it.color, c => { it.color = c; }))]),
+        : it.type === 'text' ? [btn('Edit words', () => editText(it))] : it.stickerId ? [] : [btn('Color', () => pick('Sticker color', V().COLORS, it.color, c => { it.color = c; }))]),
       btn('Forward', () => layer(1)), btn('Back', () => layer(-1)),
       btn('Copy', () => change(() => { const c = { ...it, id: uid(), x: Math.min(95, it.x + 5), y: Math.min(95, it.y + 4) }; s.page.items.push(c); s.sel = c.id; })),
       it.type === 'sticker' ? null : btn('Make it real', () => makeReal(it)),
@@ -313,9 +313,11 @@ DW.visionEdit = (() => {
         { key: 'color', label: 'Color', type: 'pick', options: DW.vision.COLORS, required: true }, { key: 'align', label: 'Line up', type: 'pick', options: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], required: true }],
       save: async (x) => change(() => { if (it) Object.assign(it, x); else { const n = { id: uid(), type: 'text', ...spot(s.page.items.length), w: 70, r: 0, size: 6, ...x }; s.page.items.push(n); s.sel = n.id; } }) });
   }
-  function stickerMenu() {
-    const d = DW.popup([el('h2', { text: 'Stickers' }), el('div', { class: 've-stickers' }, Object.keys(STICKERS).map(name => { const b = el('button', { type: 'button', 'aria-label': name, onclick: () => { d.close(); change(() => { const n = { id: uid(), type: 'sticker', ...spot(s.page.items.length), w: name === 'tape' ? 34 : 18, r: 0, name, color: ['leaf', 'arrow'].includes(name) ? '#4d6b56' : '#a3385f' }; s.page.items.push(n); s.sel = n.id; }); } }); b.innerHTML = DW.sticker(name); return b; })),
-      el('button', { type: 'button', class: 'pill-btn ghost', text: 'Cancel', onclick: () => d.close() })]);
+  async function stickerMenu() {
+    const mine = await DW.stickers.all().catch(() => []);
+    const own = mine.length ? el('div', { class: 've-stickers' }, mine.map((r, i) => el('button', { type: 'button', 'aria-label': `My sticker ${i + 1}`, onclick: () => { d.close(); change(() => { const n = { id: uid(), type: 'sticker', ...spot(s.page.items.length), w: 28, r: 0, stickerId: r.id }; s.page.items.push(n); s.sel = n.id; }); } }, DW.stickers.img(r.id)))) : null;
+    const d = DW.popup([el('h2', { text: 'Stickers' }), own, el('button', { type: 'button', class: 'pill-btn ghost', style: 'align-self:flex-start', text: '+ Add my own stickers', onclick: () => { d.close(); DW.stickers.add(stickerMenu); } }), el('div', { class: 've-stickers' }, Object.keys(STICKERS).map(name => { const b = el('button', { type: 'button', 'aria-label': name, onclick: () => { d.close(); change(() => { const n = { id: uid(), type: 'sticker', ...spot(s.page.items.length), w: name === 'tape' ? 34 : 18, r: 0, name, color: ['leaf', 'arrow'].includes(name) ? '#4d6b56' : '#a3385f' }; s.page.items.push(n); s.sel = n.id; }); } }); b.innerHTML = DW.sticker(name); return b; })),
+      el('button', { type: 'button', class: 'pill-btn ghost', text: 'Cancel', onclick: () => d.close() })].filter(Boolean));
   }
   function paperMenu() {
     DW.form({ title: 'Paper', value: { paper: 'cream', pattern: 'plain', ...s.page }, fields: [{ key: 'paper', label: 'Color', type: 'pick', options: DW.vision.PAPERS, required: true }, { key: 'pattern', label: 'Lines', type: 'pick', options: [['plain', 'Plain'], ['lined', 'Lined'], ['dotted', 'Dotted'], ['squares', 'Grid']], required: true }],
@@ -352,10 +354,11 @@ DW.visionEdit = (() => {
       save: async (x) => { await DW.app.updateDay(x.date, k => { k.tasks.push({ id: uid(), title: x.title, done: false, top: false }); }); say('✓ Task added'); } }); };
     const event = () => { d.close(); DW.form({ title: 'Put it on the calendar', value: { title, date: day }, fields: [{ key: 'title', label: 'What', required: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'notes', label: 'Notes', type: 'textarea', rows: 2 }],
       save: async (x) => { await DW.calendar.create({ ...x, kind: 'life' }); say('✓ On your calendar'); } }); };
+    const asPhoto = (fn) => attempt(() => fn(it.type === 'photo' && it.photoId ? it.photoId : null));
     const real = async () => { d.close(); if (await attempt(async () => DW.visionReal.start({ year, title: title || chapter, why: pin ? pin.note : '', image: await image() }))) say('✓ Saved in Vision vs. Reality'); };
     const b = (label, fn, ghost = true) => el('button', { type: 'button', class: 'pill-btn' + (ghost ? ' ghost' : ''), text: label, onclick: fn });
     const d = DW.popup([el('h2', { text: 'Make it real' }), pin ? el('p', { style: 'margin:0', text: `Connected to your goal “${pin.title || 'Untitled'}”. ${{ planned: 'Planned', progress: 'In progress', achieved: 'Achieved' }[pin.status] || ''}` }) : null,
-      pin ? null : b('Make it a goal', goal, false), b('Add a task', task), b('Put it on the calendar', event), b('Start a Vision vs. Reality spread', real), b('Close', () => d.close())].filter(Boolean));
+      pin ? null : b('Make it a goal', goal, false), b('Add a task', task), b('Put it on the calendar', event), b('Plan it as a trip', () => { d.close(); asPhoto(id => DW.trips.create({ title, photoId: id }, () => say('✓ In Trips & bucket list'))); }), b('Add to my bucket list', () => { d.close(); asPhoto(id => DW.trips.addBucket(null, { title, photoId: id }, () => say('✓ On your bucket list'))); }), b('Start a Vision vs. Reality spread', real), b('Close', () => d.close())].filter(Boolean));
   }
   return { open, template, TEMPLATES };
 })();

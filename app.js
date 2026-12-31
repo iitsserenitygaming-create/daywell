@@ -6,7 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const APP_VERSION = 'v16 · Dec 30'; // keep in step with VERSION in sw.js
+  const APP_VERSION = 'v17 · Dec 30'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------
@@ -316,6 +316,7 @@
   }
 
   function renderHeader() {
+    DW.stickers.sync();
     const dayTab = DAY_TABS.includes(state.tab);
     document.body.classList.toggle('no-day-nav', !dayTab);
     if (!dayTab) {
@@ -568,7 +569,7 @@
   // Goals, routines and wins (DB v3). Photos are Blobs, so the backup stores them as data: URLs.
   // Brain dump, moods, check-ins and banner photos were added in DB v4.
   const EXTRA_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers', 'notes', 'moods', 'checkins', 'photos', 'meals', 'recipes', 'groceries', 'workouts', 'vitaminLogs',
-    'visionBooks', 'visionPages', 'visionPhotos', 'realities', 'books'];
+    'visionBooks', 'visionPages', 'visionPhotos', 'realities', 'books', 'trips', 'bucket', 'stickers', 'stuck'];
   const blobToDataUrl = (blob) => new Promise((resolve, reject) => {
     const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob);
   });
@@ -622,9 +623,9 @@
         || EXTRA_STORES.some(s => check[s].length !== extra[s].length)) {
         throw new Error('backup check failed');
       }
-      const photos = ['pins', 'wins', 'notes', 'photos', 'recipes', 'visionPhotos', 'visionBooks', 'books'].reduce((n, s) => n + check[s].filter(r => typeof r.image === 'string').length, 0);
+      const photos = ['pins', 'wins', 'notes', 'photos', 'recipes', 'visionPhotos', 'visionBooks', 'books', 'stickers'].reduce((n, s) => n + check[s].filter(r => typeof r.image === 'string').length, 0);
       const summary = `${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items, `
-        + `${extra.pins.length} goal pins, ${extra.routines.length} routines, ${extra.wins.length} wins, ${extra.notes.length} brain dumps, ${extra.moods.length} moods, ${extra.recipes.length} recipes, ${extra.meals.length} meals, ${extra.workouts.length} workouts, ${extra.visionPages.length} vision book pages, ${extra.books.length} books, ${photos} photos`;
+        + `${extra.pins.length} goal pins, ${extra.routines.length} routines, ${extra.wins.length} wins, ${extra.notes.length} brain dumps, ${extra.moods.length} moods, ${extra.recipes.length} recipes, ${extra.meals.length} meals, ${extra.workouts.length} workouts, ${extra.visionPages.length} vision book pages, ${extra.books.length} books, ${extra.trips.length} trips, ${extra.bucket.length} bucket list items, ${extra.stickers.length} stickers, ${photos} photos`;
       const name = `daywell-backup-${todayId()}.json`;
       const file = new File([json], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -684,6 +685,7 @@
       const look = settings.find(s => s.key === 'look');
       if (look && look.value) DWTheme.set(look.value);
       await DW.settings.load();
+      await DW.stickers.reload();
       await goTo(state.id);
       setTab(state.tab);
       msg.textContent = `✓ Imported ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} other items.`;
@@ -1042,7 +1044,7 @@
       setStatus('error', err);
     }
     DW.app = {
-      tab: () => state.tab, setTab, openDay, openSection, getDay, updateDay,
+      tab: () => state.tab, dayId: () => state.id, setTab, openDay, openSection, getDay, updateDay,
       closeSidebar: () => openSidebar(false),
       lastJournalTab: () => state.journalTab,
       tasksFor: (id) => (state.day && state.day.id === id ? state.day : state.pages.get(id) || {}).tasks || [],
@@ -1067,6 +1069,7 @@
     DW.home.init();
     DW.dump.init();
     DW.quick.init();
+    DW.stickers.init();
     try {
       await DW.calendar.load();
       await DW.home.load();

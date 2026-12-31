@@ -32,11 +32,11 @@ DW.vision = (() => {
     photoUrl(id).then(u => { if (u) img.src = u; });
   }
   async function savePhoto(blob) { const id = uid(); await DB.put('visionPhotos', { id, schema: 1, image: blob }); return id; }
-  // Only removes a picture when no page and no spread, in any year, still uses it.
+  // Only removes a picture when no page, spread, trip or bucket list item still uses it.
   async function dropUnused(ids) {
     if (!ids.length) return;
-    const [pages, reals] = await Promise.all([DB.all('visionPages'), DB.all('realities')]);
-    const used = new Set([...pages.flatMap(p => (p.items || []).map(i => i.photoId)), ...reals.flatMap(r => [...((r.vision || {}).photos || []), ...((r.reality || {}).photos || [])])]);
+    const [pages, reals, trips, bucket] = await Promise.all([DB.all('visionPages'), DB.all('realities'), DB.all('trips'), DB.all('bucket')]);
+    const used = new Set([...trips.flatMap(DW.trips.photosOf), ...bucket.map(b => b.photoId), ...pages.flatMap(p => (p.items || []).map(i => i.photoId)), ...reals.flatMap(r => [...((r.vision || {}).photos || []), ...((r.reality || {}).photos || [])])]);
     for (const id of new Set(ids)) if (id && !used.has(id)) {
       await DB.remove('visionPhotos', id);
       if (v.urls.has(id)) { URL.revokeObjectURL(v.urls.get(id)); v.urls.delete(id); }
@@ -80,7 +80,7 @@ DW.vision = (() => {
       n.append(el('div', { class: 'v-words w-' + (it.font || 'serif'), style: `color:${it.color || '#3b1c28'};font-size:${it.size || 5}cqw;text-align:${it.align || 'center'}`, text: it.text || '' }));
     } else {
       n.style.color = it.color || '#a3385f';
-      n.innerHTML = DW.sticker(it.name);
+      if (it.stickerId) n.append(DW.stickers.img(it.stickerId)); else n.innerHTML = DW.sticker(it.name);
     }
     return n;
   }
@@ -307,7 +307,7 @@ DW.vision = (() => {
   }
   function setYear(y) { v.year = y; v.at = 1; localStorage.setItem('daywell.visionYear', String(y)); show(); }
   async function show() {
-    const seg = el('div', { class: 'seg' }, [['book', 'My book'], ['real', 'Vision vs. Reality']].map(([k, label]) => el('button', { type: 'button', 'aria-pressed': String(v.mode === k), text: label, onclick: () => { v.mode = k; show(); } })));
+    const seg = el('div', { class: 'seg' }, [['book', 'My book'], ['real', 'Vision vs. Reality'], ['trips', 'Trips & bucket list']].map(([k, label]) => el('button', { type: 'button', 'aria-pressed': String(v.mode === k), text: label, onclick: () => { v.mode = k; show(); } })));
     const head = el('div', { class: 'goals-top' }, [
       el('div', { class: 'year-picker' }, [el('button', { type: 'button', class: 'icon-btn', text: '‹', 'aria-label': 'Previous year', onclick: () => setYear(v.year - 1) }), el('strong', { class: 'rt-date', text: String(v.year) }), el('button', { type: 'button', class: 'icon-btn', text: '›', 'aria-label': 'Next year', onclick: () => setYear(v.year + 1) })]),
       seg, el('span', { class: 'spacer' }),
@@ -315,6 +315,7 @@ DW.vision = (() => {
         : [el('button', { type: 'button', class: 'pill-btn ghost', text: 'Year recap', onclick: () => DW.visionReal.recap(v.year) }), el('button', { type: 'button', class: 'pill-btn', text: '+ Spread', onclick: () => DW.visionReal.create(v.year) })]),
     ]);
     await DW.screen('#view-vision', async () => {
+      if (v.mode === 'trips') return DW.trips.build(seg);
       if (v.mode === 'real') return [head, await DW.visionReal.list(v.year)];
       await load();
       return [head, el('div', { class: 'v-tabs', id: 'vTabs' }), el('div', { class: 'v-stage', id: 'vStage' }),
@@ -325,5 +326,6 @@ DW.vision = (() => {
   let timer;
   window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { if (DW.app && DW.app.tab() === 'vision' && v.mode === 'book' && $('#vStage') && !v.busy) draw(); }, 180); });
 
-  return { show, load, draw, state: v, CHAPTERS, PAPERS, FONTS, COLORS, itemNode, place, pageNode, inkStroke, inkPath, savePage, savePhoto, setPhoto, photoUrl, dropUnused, removePage, reorder, chapters, pageNo };
+  const where = () => 'vision|' + (v.mode === 'trips' ? DW.trips.where() : v.mode + '|' + v.year);
+  return { show, load, draw, where, state: v, CHAPTERS, PAPERS, FONTS, COLORS, itemNode, place, pageNode, inkStroke, inkPath, savePage, savePhoto, setPhoto, photoUrl, dropUnused, removePage, reorder, chapters, pageNo };
 })();

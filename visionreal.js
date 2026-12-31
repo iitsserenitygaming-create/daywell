@@ -256,5 +256,5 @@ DW.visionReal = (() => {
         preview('My recap', `my-${year}-recap`, (st) => drawRecap(year, x.title, picked, st.size));
       } });
   }
-  return { list, create, start, recap, preview, sheet, wrap, SIZES };
+  return { list, create, start, recap, preview, sheet, wrap, SIZES, loadPhotos: load, storePhotos: store };
 })();

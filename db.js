@@ -20,6 +20,7 @@
  *   Added in DB version 6: vitaminLogs (see intake.js)
  *   Added in DB version 7: visionBooks, visionPages, visionPhotos (see vision.js), realities (see visionreal.js)
  *   Added in DB version 8: books (see books.js)
+ *   Added in DB version 9: trips, bucket (see trips.js), stickers, stuck (see stickers.js)
  *   days.tasks[] may also have top: true (one of the day's top three).
  *   events may also have endDate and endTime.
  *
@@ -34,13 +35,15 @@ const DB = (() => {
   // v6: adds vitaminLogs.
   // v7: adds the Vision Book stores.
   // v8: adds books.
-  const DB_VERSION = 8;
+  // v9: adds trips, bucket, stickers and stuck.
+  const DB_VERSION = 9;
   const V3_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers'];
   const V4_STORES = ['notes', 'moods', 'checkins', 'photos'];
   const V5_STORES = ['meals', 'recipes', 'groceries', 'workouts'];
   const V6_STORES = ['vitaminLogs'];
   const V7_STORES = ['visionBooks', 'visionPages', 'visionPhotos', 'realities'];
   const V8_STORES = ['books'];
+  const V9_STORES = ['trips', 'bucket', 'stickers', 'stuck'];
   let dbPromise = null;
 
   function open() {
@@ -53,7 +56,7 @@ const DB = (() => {
         if (!db.objectStoreNames.contains('ink')) db.createObjectStore('ink', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
         if (!db.objectStoreNames.contains('events')) db.createObjectStore('events', { keyPath: 'id' });
-        for (const name of [...V3_STORES, ...V4_STORES, ...V5_STORES, ...V6_STORES, ...V7_STORES, ...V8_STORES]) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
+        for (const name of [...V3_STORES, ...V4_STORES, ...V5_STORES, ...V6_STORES, ...V7_STORES, ...V8_STORES, ...V9_STORES]) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
       };
       req.onsuccess = () => {
         const db = req.result;
