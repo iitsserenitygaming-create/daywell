@@ -6,7 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const APP_VERSION = 'v15 · Dec 30'; // keep in step with VERSION in sw.js
+  const APP_VERSION = 'v16 · Dec 30'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------
@@ -234,10 +234,10 @@
     return state.day && state.day.id === id ? state.day : normalizeDay(await DB.get('days', id), id);
   }
 
-  const TABS = ['home', 'write', 'ink', 'journals', 'tasks', 'calendar', 'dump', 'goals', 'routines', 'wins', 'settings', 'meals', 'recipes', 'groceries', 'fitness', 'mood', 'vision'];
+  const TABS = ['home', 'write', 'ink', 'journals', 'tasks', 'calendar', 'dump', 'goals', 'routines', 'wins', 'settings', 'meals', 'recipes', 'groceries', 'fitness', 'mood', 'vision', 'books'];
   const JOURNAL_TABS = ['write', 'ink', 'journals'];
   const DAY_TABS = ['write', 'ink', 'tasks']; // tabs that belong to one dated page
-  const TAB_TITLES = { home: 'Daywell', calendar: 'Calendar', journals: 'Your journals', dump: 'Brain dump', goals: 'Vision board', routines: 'Habits & routines', wins: 'My wins', settings: 'Settings', meals: 'Meals', recipes: 'Recipes', groceries: 'Groceries', fitness: 'Fitness', mood: 'Mood', vision: 'Vision Book' };
+  const TAB_TITLES = { home: 'Daywell', calendar: 'Calendar', journals: 'Your journals', dump: 'Brain dump', goals: 'Vision board', routines: 'Habits & routines', wins: 'My wins', settings: 'Settings', meals: 'Meals', recipes: 'Recipes', groceries: 'Groceries', fitness: 'Fitness', mood: 'Mood', vision: 'Vision Book', books: 'Book library' };
 
   function setTab(tab) {
     if (!TABS.includes(tab)) tab = 'home';
@@ -263,7 +263,7 @@
     if (tab === 'goals') DW.goals.show();
     if (tab === 'routines' && DW.routines) DW.routines.show();
     if (tab === 'wins' && DW.wins) DW.wins.show();
-    if (['meals', 'recipes', 'groceries', 'fitness', 'mood', 'vision'].includes(tab)) DW[tab].show();
+    if (['meals', 'recipes', 'groceries', 'fitness', 'mood', 'vision', 'books'].includes(tab)) DW[tab].show();
   }
 
   // Sidebar: open a day, staying on Write/Ink/Tasks, or jumping to Write from Calendar/Journals.
@@ -568,7 +568,7 @@
   // Goals, routines and wins (DB v3). Photos are Blobs, so the backup stores them as data: URLs.
   // Brain dump, moods, check-ins and banner photos were added in DB v4.
   const EXTRA_STORES = ['boards', 'pins', 'routines', 'routineLogs', 'wins', 'trackers', 'notes', 'moods', 'checkins', 'photos', 'meals', 'recipes', 'groceries', 'workouts', 'vitaminLogs',
-    'visionBooks', 'visionPages', 'visionPhotos', 'realities'];
+    'visionBooks', 'visionPages', 'visionPhotos', 'realities', 'books'];
   const blobToDataUrl = (blob) => new Promise((resolve, reject) => {
     const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob);
   });
@@ -622,9 +622,9 @@
         || EXTRA_STORES.some(s => check[s].length !== extra[s].length)) {
         throw new Error('backup check failed');
       }
-      const photos = ['pins', 'wins', 'notes', 'photos', 'recipes', 'visionPhotos', 'visionBooks'].reduce((n, s) => n + check[s].filter(r => typeof r.image === 'string').length, 0);
+      const photos = ['pins', 'wins', 'notes', 'photos', 'recipes', 'visionPhotos', 'visionBooks', 'books'].reduce((n, s) => n + check[s].filter(r => typeof r.image === 'string').length, 0);
       const summary = `${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items, `
-        + `${extra.pins.length} goal pins, ${extra.routines.length} routines, ${extra.wins.length} wins, ${extra.notes.length} brain dumps, ${extra.moods.length} moods, ${extra.recipes.length} recipes, ${extra.meals.length} meals, ${extra.workouts.length} workouts, ${extra.visionPages.length} vision book pages, ${photos} photos`;
+        + `${extra.pins.length} goal pins, ${extra.routines.length} routines, ${extra.wins.length} wins, ${extra.notes.length} brain dumps, ${extra.moods.length} moods, ${extra.recipes.length} recipes, ${extra.meals.length} meals, ${extra.workouts.length} workouts, ${extra.visionPages.length} vision book pages, ${extra.books.length} books, ${photos} photos`;
       const name = `daywell-backup-${todayId()}.json`;
       const file = new File([json], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -659,7 +659,7 @@
         extra[s] = Array.isArray(data[s]) ? await unpackImages(data[s].filter(r => r && typeof r.id === 'string')) : [];
       }
       const extraCount = EXTRA_STORES.reduce((n, s) => n + extra[s].length, 0);
-      if (!confirm(`Import ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} other items (goals, routines, wins, brain dump, moods, meals, recipes, groceries, workouts, vitamins, vision book) from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
+      if (!confirm(`Import ${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items and ${extraCount} other items (goals, routines, wins, brain dump, moods, meals, recipes, groceries, workouts, vitamins, vision book, books) from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : 'this backup'}?\n\nPages with the same date on this iPad will be replaced by the backup's version.`)) {
         msg.textContent = 'Import cancelled.';
         return;
       }

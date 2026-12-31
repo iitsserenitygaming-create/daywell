@@ -20,6 +20,7 @@ All data stays in the iPad's own storage (IndexedDB). There is no server and no 
 | `home.js`, `quickadd.js`, `braindump.js` | Home page, Quick Add, Brain Dump |
 | `intake.js` | Water and vitamins on Meals |
 | `vision.js`, `visionedit.js`, `visionreal.js`, `vision.css` | Vision Book, its page editor, Vision vs. Reality and share pictures |
+| `books.js`, `books.css` | Book library, reading journal, reading year |
 | `form.js` | The shared add/edit pop-up |
 | `meals.js`, `recipes.js`, `groceries.js`, `fitness.js`, `mood.js` | Those sections |
 | `ink.js`, `write.js`, `journals.js` | Handwriting, typed pages, reading back |
@@ -28,7 +29,7 @@ All data stays in the iPad's own storage (IndexedDB). There is no server and no 
 ## Phases
 1. **Foundation (v11, built):** design, sidebar, home, calendar views, Quick Add, Brain Dump, safety copy.
 2. **Everyday wellness (v12, built):** meals and week plan, recipes, groceries, fitness, mood. Water stays a habit; weight stays a progress tracker.
-3. **Personal growth:** Vision Book and Vision vs. Reality (v14, built). Next: book library, goal milestones, bucket list.
+3. **Personal growth:** Vision Book and Vision vs. Reality (v14), book library (v16), built. Next: goal milestones, bucket list.
 4. **Life management:** finances, subscriptions, Income Lab, Creator Studio, travel.
 5. **Polish:** exportable recaps, search everywhere, stickers and covers, performance.
 

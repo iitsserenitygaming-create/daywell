@@ -6,7 +6,7 @@ DW.quick = (() => {
   const ACTIONS = [
     ['task', 'Task', 'tasks'], ['dump', 'Thought', 'dump'], ['event', 'Calendar', 'calendar'], ['journal', 'Journal', 'pen'],
     ['mood', 'Mood', 'smile'], ['habit', 'Habit', 'routines'], ['goal', 'Goal', 'goals'], ['win', 'Win', 'wins'],
-    ['meal', 'Meal', 'meals'], ['workout', 'Workout', 'fitness'], ['grocery', 'Groceries', 'groceries'], ['recipe', 'Recipe', 'recipes'],
+    ['meal', 'Meal', 'meals'], ['workout', 'Workout', 'fitness'], ['grocery', 'Groceries', 'groceries'], ['recipe', 'Recipe', 'recipes'], ['book', 'Book', 'books'],
   ];
 
   function open() {
@@ -35,6 +35,7 @@ DW.quick = (() => {
     if (what === 'meal') { app.setTab('meals'); return DW.meals.add(); }
     if (what === 'workout') { app.setTab('fitness'); return DW.fitness.add(); }
     if (what === 'grocery') { app.setTab('groceries'); return; }
+    if (what === 'book') { app.setTab('books'); return DW.books.add(); }
     if (what === 'recipe') { app.setTab('recipes'); return DW.recipes.edit(); }
     if (what === 'win') { app.setTab('wins'); await DW.wins.show(); return DW.wins.add(); }
   }

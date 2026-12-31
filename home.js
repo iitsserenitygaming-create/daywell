@@ -22,7 +22,7 @@ DW.home = (() => {
     water: ['Hydration', 's', true], affirmation: ['Daily affirmation', 's', true], upcoming: ['Coming up', 's', true],
     journal: ['From my journal', 'm', true], goals: ['Goals in progress', 'm', true],
     progress: ['Progress', 'm', true], wins: ['Recent wins', 'm', true],
-    meals: ['Meals today', 'm', true], fitness: ['Moving this week', 'm', true], groceries: ['Grocery list', 's', false],
+    meals: ['Meals today', 'm', true], fitness: ['Moving this week', 'm', true], groceries: ['Grocery list', 's', false], reading: ['Reading now', 'm', true],
     dump: ['Brain dump', 's', false], tasks: ["Today's tasks", 's', false],
   };
   const SIZES = { s: 'Small', m: 'Half', l: 'Full' };
@@ -55,12 +55,12 @@ DW.home = (() => {
   // ---------- drawing ----------
   async function gather() {
     const today = todayId();
-    const [day, checkin, moods, routines, pins, boards, wins, trackers, photos, notes, meals, recipes, workouts, groceries] = await Promise.all([
+    const [day, checkin, moods, routines, pins, boards, wins, trackers, photos, notes, meals, recipes, workouts, groceries, books] = await Promise.all([
       DW.app.getDay(today), DB.get('checkins', today), DB.all('moods'), DW.routines.forDay(today), DB.all('pins'), DB.all('boards'),
       DB.all('wins'), DW.wins.summaries(), DB.all('photos'), DB.all('notes'),
-      DW.meals.forDates(today, today), DB.all('recipes'), DB.all('workouts'), DB.all('groceries')]);
+      DW.meals.forDates(today, today), DB.all('recipes'), DB.all('workouts'), DB.all('groceries'), DB.all('books')]);
     return { today, day, checkin: checkin || { id: today }, moods: moods.filter(m => m.date === today).sort((a, b) => (a.time < b.time ? -1 : 1)),
-      routines, pins, boards, wins, trackers, photos: new Map(photos.map(p => [p.id, p.image])), notes, meals, recipes, workouts, groceries };
+      routines, pins, boards, wins, trackers, photos: new Map(photos.map(p => [p.id, p.image])), notes, meals, recipes, workouts, groceries, books };
   }
 
   async function render() {
@@ -322,6 +322,10 @@ DW.home = (() => {
           el('button', { type: 'button', class: 'task-check', 'aria-pressed': String(!!w.done), 'aria-label': `${DW.fitness.name(w)}: ${w.done ? 'done' : 'planned'}`, onclick: () => act(() => DW.fitness.setDone(w.id, !w.done)) }),
           el('span', { class: 'grow' }, [DW.fitness.name(w), el('small', { text: [relDay(w.date), DW.fitness.facts(w)].filter(Boolean).join(' · ') })])])),
       ] : note('Nothing yet this week. Planned workouts show up here too.'), go('fitness')];
+    },
+    reading(d) {
+      const list = d.books.filter(b => b.status === 'reading').slice(0, 3);
+      return [list.length ? list.map(b => DW.books.homeRow(b, h.pool, render)) : note('The book you’re reading will show up here.'), go('books', list.length ? 'Open' : 'My shelves')];
     },
     groceries(d) {
       const need = d.groceries.filter(g => !g.done);
