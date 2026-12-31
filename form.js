@@ -62,6 +62,23 @@
       draw();
       return [box, () => image];
     },
+    // One video. Reads as the new file, 'keep' (the saved one stays) or null.
+    video(f) {
+      let file = f.has ? 'keep' : null, url = null;
+      const box = el('div', { class: 'form-photo form-video' });
+      const draw = () => {
+        if (url) URL.revokeObjectURL(url);
+        url = file instanceof Blob ? URL.createObjectURL(file) : null;
+        box.replaceChildren(...[
+          url ? el('video', { src: url, controls: true, playsinline: true, preload: 'metadata' }) : null,
+          file ? el('span', { class: 'muted', text: file === 'keep' ? '✓ Video saved' : `${(file.size / 1048576).toFixed(1)} MB` }) : null,
+          el('label', { class: 'pill-btn ghost' }, [file ? 'Change video' : 'Add video', el('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const n = e.target.files[0]; if (!n) return; if (n.type && !n.type.startsWith('video/')) { alert('That isn’t a video.'); return; } file = n; draw(); } })]),
+          file ? el('button', { type: 'button', class: 'text-btn', text: 'Remove video', onclick: () => { file = null; draw(); } }) : null,
+        ].filter(Boolean));
+      };
+      draw();
+      return [el('div', { class: 'field', role: 'group', 'aria-label': f.label }, [f.label, box]), () => file];
+    },
     // Several photos. Reads as [{ id, blob }]; new ones have no id yet.
     photos(f, v) {
       let list = (v || []).slice(), pool = DW.urlPool();

@@ -6,7 +6,7 @@
   const { $, $$, el, uid, idOf, dateOf, addDays, todayId, isDayId, longDate, shortDate } = DW;
   const DEFAULT_TOPICS = ['Work', 'Relationships', 'Health', 'Money', 'Family', 'Content creation', 'Self-care'];
   const SCHEMA = 1;
-  const APP_VERSION = 'v17 · Dec 30'; // keep in step with VERSION in sw.js
+  const APP_VERSION = 'v18 · Dec 30'; // keep in step with VERSION in sw.js
 
 
   // ---------- state ----------
@@ -626,17 +626,18 @@
       const photos = ['pins', 'wins', 'notes', 'photos', 'recipes', 'visionPhotos', 'visionBooks', 'books', 'stickers'].reduce((n, s) => n + check[s].filter(r => typeof r.image === 'string').length, 0);
       const summary = `${days.length} day records, ${ink.length} ink pages, ${events.length} calendar items, `
         + `${extra.pins.length} goal pins, ${extra.routines.length} routines, ${extra.wins.length} wins, ${extra.notes.length} brain dumps, ${extra.moods.length} moods, ${extra.recipes.length} recipes, ${extra.meals.length} meals, ${extra.workouts.length} workouts, ${extra.visionPages.length} vision book pages, ${extra.books.length} books, ${extra.trips.length} trips, ${extra.bucket.length} bucket list items, ${extra.stickers.length} stickers, ${photos} photos`;
+      const clips = extra.recipes.filter(r => r.videoId).length, left = clips ? ` Your ${clips} recipe ${clips === 1 ? 'video is' : 'videos are'} too big for a backup, so keep ${clips === 1 ? 'it' : 'them'} in Photos too.` : '';
       const name = `daywell-backup-${todayId()}.json`;
       const file = new File([json], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: name });
-        msg.textContent = `✓ Backup ready (${summary}). Choose “Save to Files”.`;
+        msg.textContent = `✓ Backup ready (${summary}). Choose “Save to Files”.${left}`;
       } else {
         const url = URL.createObjectURL(file);
         const a = el('a', { href: url, download: name });
         document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
-        msg.textContent = `✓ Downloaded ${name} (${summary}).`;
+        msg.textContent = `✓ Downloaded ${name} (${summary}).${left}`;
       }
     } catch (err) {
       if (err && err.name === 'AbortError') { msg.textContent = 'Export cancelled.'; return; }

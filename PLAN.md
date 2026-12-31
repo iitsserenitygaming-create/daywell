@@ -31,7 +31,7 @@ All data stays in the iPad's own storage (IndexedDB). There is no server and no 
 ## Phases
 1. **Foundation (v11, built):** design, sidebar, home, calendar views, Quick Add, Brain Dump, safety copy.
 2. **Everyday wellness (v12, built):** meals and week plan, recipes, groceries, fitness, mood. Water stays a habit; weight stays a progress tracker.
-3. **Personal growth:** Vision Book and Vision vs. Reality (v14), book library (v16), trips, bucket list and stickers (v17), built. Next: goal milestones, bucket list.
+3. **Personal growth:** Vision Book and Vision vs. Reality (v14), book library (v16), trips, bucket list and stickers (v17), recipe videos (v18), built. Next: goal milestones, bucket list.
 4. **Life management:** finances, subscriptions, Income Lab, Creator Studio, travel.
 5. **Polish:** exportable recaps, search everywhere, stickers and covers, performance.
 
