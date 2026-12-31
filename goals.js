@@ -437,6 +437,21 @@ DW.goals = (() => {
     render();
   }
 
+  // From the Vision Book: adds a goal to that year's boards, making a board for the chapter if needed.
+  async function fromVision({ title, note, year, chapter, image }) {
+    if (!g.loaded) await load();
+    const mine = g.boards.filter(b => b.year === year);
+    let b = mine.find(x => x.name.toLowerCase() === chapter.toLowerCase());
+    if (!b) {
+      b = normBoard({ id: uid(), year, name: chapter, emoji: '🌷', color: BOARD_COLORS[mine.length % BOARD_COLORS.length][0], order: mine.length });
+      await DB.put('boards', b);
+      g.boards.push(b);
+    }
+    const p = normPin({ id: uid(), boardId: b.id, title, note, image, order: Math.max(-1, ...g.pins.map(x => x.order)) + 1 });
+    await savePin(p);
+    return p;
+  }
+
   // ---------- setup ----------
   function init(hooks) {
     g.hooks = hooks;
@@ -459,5 +474,5 @@ DW.goals = (() => {
     window.addEventListener('resize', layoutSoon);
   }
 
-  return { init, show, render, add: () => openPinEditor(null), reload: async () => { g.loaded = false; await load(); } };
+  return { init, show, render, fromVision, add: () => openPinEditor(null), reload: async () => { g.loaded = false; await load(); } };
 })();

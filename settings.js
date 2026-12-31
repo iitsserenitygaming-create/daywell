@@ -6,7 +6,7 @@ DW.settings = (() => {
   const SECTIONS = [
     ['everyday', 'Everyday life', [['home', 'Today', 'home'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['journal', 'Journal', 'journal'], ['dump', 'Brain dump', 'dump']]],
     ['wellness', 'Health & wellness', [['routines', 'Habits & routines', 'routines'], ['meals', 'Meals', 'meals'], ['recipes', 'Recipes', 'recipes'], ['groceries', 'Groceries', 'groceries'], ['fitness', 'Fitness', 'fitness'], ['mood', 'Mood', 'smile']]],
-    ['growth', 'Personal growth', [['goals', 'Goals & vision board', 'goals'], ['wins', 'My wins & progress', 'wins']]],
+    ['growth', 'Personal growth', [['vision', 'Vision Book', 'vision'], ['goals', 'Goals & vision board', 'goals'], ['wins', 'My wins & progress', 'wins']]],
   ];
   const FIXED = ['home']; // always reachable
   let nav = { order: {}, hidden: [], collapsed: [] };

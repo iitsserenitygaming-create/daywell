@@ -52,6 +52,23 @@
       draw();
       return [box, () => image];
     },
+    // Several photos. Reads as [{ id, blob }]; new ones have no id yet.
+    photos(f, v) {
+      let list = (v || []).slice(), pool = DW.urlPool();
+      const box = el('div', { class: 'form-photos' });
+      const draw = () => {
+        pool.clear();
+        box.replaceChildren(...list.map(p => el('span', {}, [el('img', { src: pool.url(p.blob), alt: '' }), el('button', { type: 'button', text: '×', 'aria-label': 'Remove photo', onclick: () => { list = list.filter(x => x !== p); draw(); } })])),
+          el('label', { class: 'pill-btn ghost' }, ['Add photos', el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async (e) => {
+            for (const file of [...e.target.files]) { try { list.push({ blob: await DW.shrinkImage(file, 1400) }); } catch (err) { alert(errText(err)); } }
+            draw();
+          } })]));
+      };
+      draw();
+      return [el('div', { class: 'field', role: 'group', 'aria-label': f.label }, [f.label, box]), () => list];
+    },
+    // A date that can be left empty.
+    anydate(f, v) { const i = el('input', { type: 'date', value: v || '' }); return [el('label', { class: 'field' }, [f.label, i]), () => i.value]; },
     exercises(f, v) {
       const rows = el('div', { class: 'ex-rows' });
       const add = (x = {}) => {

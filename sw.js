@@ -6,7 +6,7 @@
  * Offline (or the network is too slow): use the saved copy.
  * When you change any app file, bump VERSION (and APP_VERSION in app.js).
  */
-const VERSION = 'daywell-v13';
+const VERSION = 'daywell-v14';
 const NETWORK_TIMEOUT_MS = 3000;
 const ASSETS = [
   './',
@@ -14,6 +14,7 @@ const ASSETS = [
   'theme.js',
   'styles.css',
   'theme.css',
+  'vision.css',
   'util.js',
   'art.js',
   'db.js',
@@ -32,6 +33,9 @@ const ASSETS = [
   'groceries.js',
   'fitness.js',
   'mood.js',
+  'vision.js',
+  'visionedit.js',
+  'visionreal.js',
   'home.js',
   'braindump.js',
   'quickadd.js',

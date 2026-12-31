@@ -581,5 +581,13 @@ DW.calendar = (() => {
   }
   const focus = (id) => { cal.selected = id; setMonthTo(id); if (cal.view === 'year' || cal.view === 'agenda') cal.view = 'day'; };
 
-  return { init, load, show, focus, addOn: openKindPicker, render, entries, occurrences, kindOf, titleOf };
+  // From other sections: save one simple event.
+  async function create(x) {
+    const ev = normalizeEvent({ ...x, id: uid(), updatedAt: new Date().toISOString() });
+    await DB.put('events', ev);
+    cal.events.push(ev);
+    return ev;
+  }
+
+  return { init, create, load, show, focus, addOn: openKindPicker, render, entries, occurrences, kindOf, titleOf };
 })();
